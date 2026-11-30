@@ -75,9 +75,12 @@ void AppMonitor::write_abi_status_section(std::string &status_text, const Status
 void AppMonitor::update_status() {
     const auto &d_status = zygote_.get_status();
 
-    const char *monitor_icon = (tracing_state_ == TRACING) ? "OK" : "NO";
+    const bool monitor_ok = tracing_state_ == TRACING;
     bool abi_ok = d_status.supported && d_status.daemon_running && d_status.zygote_injected;
-    const char *abi_icon = abi_ok ? "OK" : "NO";
+    // KriZygisk: the module card reads at a glance - one tone dot, then each part with its mark.
+    const char *tone = (monitor_ok && abi_ok) ? "\U0001F7E2" : (monitor_ok ? "\U0001F7E1" : "\U0001F534");
+    const char *monitor_icon = monitor_ok ? "\u2705" : "\u274C";
+    const char *abi_icon = abi_ok ? "\u2705" : "\u274C";
 
     const char *abi_pretty;
     if (strcmp(zygote_.abi_name_, "64") == 0) {
@@ -94,11 +97,15 @@ void AppMonitor::update_status() {
     if (!pre_section_.empty() && pre_section_.back() != '\n') {
         runtime_status += '\n';
     }
-    runtime_status += "description=[Monitor: ";
+    // "[🟢 KriZygisk · 🛰️ Monitor ✅ · 🧬 Zygote 64-bit ✅] <description>". The bracketed block
+    // carries "Monitor" so the next start strips it again (see the description parser below).
+    runtime_status += "description=[";
+    runtime_status += tone;
+    runtime_status += " KriZygisk \u00B7 \U0001F6F0\uFE0F Monitor ";
     runtime_status += monitor_icon;
-    runtime_status += ", KriZygisk ";
+    runtime_status += " \u00B7 \U0001F9EC Zygote ";
     runtime_status += abi_pretty;
-    runtime_status += ": ";
+    runtime_status += " ";
     runtime_status += abi_icon;
     runtime_status += "] ";
     runtime_status += post_section_;
@@ -221,9 +228,12 @@ bool AppMonitor::prepare_environment() {
             bool cleaning = true;
             while (cleaning) {
                 cleaning = false;
-                if (desc_val.starts_with("[Monitor:")) {
+                // A status block written by an earlier run: the old "[Monitor: ...]" form or the
+                // KriZygisk "[🟢 KriZygisk · 🛰️ Monitor ✅ ...]" form - any leading [...] naming Monitor.
+                if (desc_val.starts_with("[")) {
                     auto closing_bracket = desc_val.find(']');
-                    if (closing_bracket != std::string::npos) {
+                    if (closing_bracket != std::string::npos &&
+                        desc_val.find("Monitor") < closing_bracket) {
                         desc_val = desc_val.substr(closing_bracket + 1);
                         cleaning = true;
                     }

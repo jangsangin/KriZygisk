@@ -7,10 +7,11 @@
   --text: #15171A;
   --muted: #585E68;
   --line: #E2E4E8;
-  --accent: #2D55D8;
+  /* KriZygisk: the ASB green (light: #007C63, dark: mint #00F0B4). */
+  --accent: #007C63;
   --on-accent: #FFFFFF;
-  --accent-soft: #E6ECFC;
-  --accent-text: #2443AE;
+  --accent-soft: #DDF4EC;
+  --accent-text: #005E4B;
   --good: #11713A;
   --good-bg: #E5F3EA;
   --warn: #A14A05;
@@ -36,10 +37,10 @@
     --text: #ECEEF1;
     --muted: #A3AAB5;
     --line: #262B33;
-    --accent: #8EA9FF;
+    --accent: #00F0B4;
     --on-accent: #000000;
-    --accent-soft: #18223A;
-    --accent-text: #B3C5FF;
+    --accent-soft: #0A2A22;
+    --accent-text: #5FF5CF;
     --good: #72D898;
     --good-bg: #0D1F14;
     --warn: #F2B366;
@@ -53,7 +54,7 @@
     background: #000000;
   }
   ::selection {
-    background: #2D3E6E;
+    background: #0E4D3E;
     color: #FFFFFF;
   }
 }

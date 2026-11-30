@@ -149,13 +149,18 @@ enum : uint32_t {
     PROCESS_GRANTED_ROOT = zygisk::StateFlag::PROCESS_GRANTED_ROOT,
     PROCESS_ON_DENYLIST = zygisk::StateFlag::PROCESS_ON_DENYLIST,
 
+    // Set by zygiskd when the kernel (KernelSU + SUSFS, e.g. KRILIKD) owns per-app unmounting:
+    // Zygote's mount namespace is left alone.
+    PROCESS_KERNEL_HIDING = (1u << 25),
+    // ...and this app is one the kernel unmounts itself at setuid: no clean-namespace switch.
+    PROCESS_KERNEL_UNMOUNTS = (1u << 24),
     PROCESS_EXCLUDED = (1u << 26),
     PROCESS_IS_MANAGER = (1u << 27),
     PROCESS_ROOT_IS_APATCH = (1u << 28),
     PROCESS_ROOT_IS_KSU = (1u << 29),
     PROCESS_ROOT_IS_MAGISK = (1u << 30),
 
-    PRIVATE_MASK = (PROCESS_EXCLUDED | PROCESS_IS_MANAGER | PROCESS_ROOT_IS_APATCH |
+    PRIVATE_MASK = (PROCESS_KERNEL_UNMOUNTS | PROCESS_KERNEL_HIDING | PROCESS_EXCLUDED | PROCESS_IS_MANAGER | PROCESS_ROOT_IS_APATCH |
                     PROCESS_ROOT_IS_KSU | PROCESS_ROOT_IS_MAGISK),
     UNMOUNT_MASK = PROCESS_ON_DENYLIST
 };
@@ -338,6 +343,8 @@ struct HookContext {
     bool should_unmap = false;
     bool skip_hooking_unloader = false;
     size_t zygote_unmounted_times = 0;
+    // The kernel owns per-app unmounting (PROCESS_KERNEL_HIDING seen): Zygote is left as is.
+    bool kernel_hiding = false;
     std::vector<lsplt::MapInfo> cached_map_infos = {};
     std::vector<std::tuple<dev_t, ino_t, const char *, void **>> plt_backup;
     std::vector<mount_info> zygote_traces;

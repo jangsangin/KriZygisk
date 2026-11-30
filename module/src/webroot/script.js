@@ -6,6 +6,8 @@ const CONFIG_DIR = "/data/system_de/nyazygisk";
 const PACKAGES_LIST_PATH = "/data/system/packages.list";
 const WATCH_STATUS_PATH = `${CONFIG_DIR}/watcher.status`;
 const SRP_STATUS_PATH = `${CONFIG_DIR}/safe-resetprop.status`;
+// Written by zygiskd at start: who unmounts module traces for apps (kernel with SUSFS, or KriZygisk).
+const KH_STATUS_PATH = `${CONFIG_DIR}/kernel_hiding.status`;
 // The module directory follows the family id (zygisksu), which KriZygisk keeps.
 const MODULE_DIR = "/data/adb/modules/zygisksu";
 // AutoSystemBoost, read only: its module.prop version and the presence of its own marker files.
@@ -45,6 +47,10 @@ const I18N = {
     asb_zy_absent: "Zygisk-часть ASB не установлена",
     asb_hint_absent: "AutoSystemBoost — модуль оптимизации; KriZygisk служит для него провайдером Zygisk",
     kernel: "Ядро",
+    hiding: "Скрытие",
+    hiding_kernel: "Ядро",
+    hiding_sub_kernel: "Размонтирует ядро, KriZygisk не дублирует",
+    hiding_sub_own: "Размонтирует KriZygisk",
     sdk: "Android SDK",
     abi: "ABI",
     running: "Работает",
@@ -192,6 +198,10 @@ const I18N = {
     asb_zy_absent: "ASB's Zygisk part is not installed",
     asb_hint_absent: "AutoSystemBoost is a tuning module; KriZygisk is its Zygisk provider",
     kernel: "Kernel",
+    hiding: "Hiding",
+    hiding_kernel: "Kernel",
+    hiding_sub_kernel: "The kernel unmounts; KriZygisk does not repeat it",
+    hiding_sub_own: "KriZygisk unmounts",
     sdk: "Android SDK",
     abi: "ABI",
     running: "Running",
@@ -339,6 +349,10 @@ const I18N = {
     asb_zy_absent: "جزء Zygisk من ASB غير مثبت",
     asb_hint_absent: "AutoSystemBoost وحدة لتحسين الأداء؛ وKriZygisk هو مزوّد Zygisk لها",
     kernel: "النواة",
+    hiding: "الإخفاء",
+    hiding_kernel: "النواة",
+    hiding_sub_kernel: "النواة تُلغي التحميل ولا يكرّره KriZygisk",
+    hiding_sub_own: "يُلغي KriZygisk التحميل",
     sdk: "Android SDK",
     abi: "ABI",
     running: "يعمل",
@@ -486,6 +500,10 @@ const I18N = {
     asb_zy_absent: "未安装 ASB 的 Zygisk 部分",
     asb_hint_absent: "AutoSystemBoost 是调优模块；KriZygisk 是它的 Zygisk 提供者",
     kernel: "内核",
+    hiding: "隐藏",
+    hiding_kernel: "内核",
+    hiding_sub_kernel: "由内核卸载，KriZygisk 不重复执行",
+    hiding_sub_own: "由 KriZygisk 卸载",
     sdk: "Android SDK",
     abi: "ABI",
     running: "运行中",
@@ -1173,6 +1191,7 @@ function parseSectionOutput(stdout) {
     modules: decodeBase64Utf8(sections.MODULES || ""),
     watch: decodeBase64Utf8(sections.WATCH || ""),
     srp: decodeBase64Utf8(sections.SRP || ""),
+    hiding: decodeBase64Utf8(sections.KH || ""),
     asb: decodeBase64Utf8(sections.ASB || ""),
   };
 }
@@ -1251,6 +1270,8 @@ function unifiedStatusCommand() {
     `  base64 < ${WATCH_STATUS_PATH} 2>/dev/null`,
     '  echo "---SRP---"',
     `  base64 < ${SRP_STATUS_PATH} 2>/dev/null`,
+    '  echo "---KH---"',
+    `  base64 < ${KH_STATUS_PATH} 2>/dev/null`,
     '}',
     'dump_all',
   ].join("\n");
@@ -1314,6 +1335,7 @@ async function refresh(showSuccessToast) {
       modules: mergeModules(parseModuleScan(sections.modules), parseDaemonModules(data)),
       watch: parseProp(sections.watch),
       srp: parseProp(sections.srp),
+      hiding: parseProp(sections.hiding),
     };
     renderOverview();
 
@@ -1387,6 +1409,7 @@ function renderOverview() {
   renderModules(modules);
   renderWatch(snapshot.watch);
   renderSrp(snapshot.srp);
+  renderHiding(snapshot.hiding);
 }
 
 function renderFailure() {
@@ -1407,6 +1430,27 @@ function renderFailure() {
   renderModules([]);
   renderWatch({});
   renderSrp({});
+  renderHiding({});
+}
+
+// kernel_hiding.status: fixed codes from the daemon; the SUSFS version is shown only when it has
+// a version's shape. A missing file (older daemon, not started yet) hides the tile.
+function renderHiding(h) {
+  const owner = code(h.unmount_owner);
+  const tile = $("t-hiding");
+  tile.hidden = owner !== "kernel" && owner !== "krizygisk";
+  if (tile.hidden) {
+    $("v-hiding").textContent = "-";
+    $("v-hiding-sub").textContent = "";
+    return;
+  }
+  const kernel = owner === "kernel";
+  const version = /^[A-Za-z0-9._-]{1,32}$/.test(String(h.susfs_version || "")) ? h.susfs_version : "";
+  // "SUSFS v1.5.9" is isolated left to right so it keeps its shape in Arabic.
+  const susfs = code(h.susfs) === "detected" ? ` · \u2066SUSFS${version ? ` ${version}` : ""}\u2069` : "";
+  $("v-hiding").textContent = kernel ? `${t("hiding_kernel")}${susfs}` : "KriZygisk";
+  $("v-hiding").dataset.tone = kernel ? "good" : "";
+  $("v-hiding-sub").textContent = t(kernel ? "hiding_sub_kernel" : "hiding_sub_own");
 }
 
 // ---------------------------------------------------------------------------

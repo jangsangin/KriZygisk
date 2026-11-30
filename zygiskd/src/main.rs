@@ -79,6 +79,7 @@ mod config_watch;
 mod constants;
 mod dl;
 mod exclude;
+mod kernel_hiding;
 mod mount;
 mod root_impl;
 mod utils;
@@ -178,9 +179,23 @@ fn main_daemon_entry(tmp_path: Option<&str>) -> anyhow::Result<()> {
     // Detect and globally set the root implementation.
     root_impl::setup();
     log::info!("Current root implementation: {:?}", root_impl::get());
-    // NyaZygisk owns mount cleanup for app processes. Keep the root solution from
-    // performing the same work independently before our namespace policy runs.
-    root_impl::take_over_umount();
+    // Who unmounts module traces for apps: on KernelSU with SUSFS the kernel already does it
+    // (KRILIKD + SUSFS), so KriZygisk keeps kernel_umount on and its own
+    // Zygote unmount / namespace switching is skipped (see kernel_hiding.rs). Otherwise
+    // KriZygisk owns mount cleanup and keeps the root solution from doing the same work.
+    let hiding = kernel_hiding::init(
+        exclude::CONFIG_PATH,
+        matches!(root_impl::get(), root_impl::RootImpl::KernelSU),
+    );
+    if let Some(dir) = std::path::Path::new(exclude::CONFIG_PATH).parent() {
+        kernel_hiding::write_status(dir, hiding);
+    }
+    if hiding.kernel_owns {
+        log::info!("Kernel-level hiding owns per-app unmounting ({:?}); KriZygisk skips its own", hiding.susfs);
+        root_impl::hand_umount_to_kernel();
+    } else {
+        root_impl::take_over_umount();
+    }
     zygiskd::main(tmp_path, self_exe)
 }
 

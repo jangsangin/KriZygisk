@@ -673,9 +673,19 @@ void ZygiskContext::nativeForkAndSpecialize_pre() {
     g_hook->anonymous_memory_enabled = is_anonymous_memory_enabled();
     flags |= APP_FORK_AND_SPECIALIZE;
 
-    if (g_hook->zygote_unmounted_times < 5 && g_hook->zygote_traces.size() == 0) {
+    if (!g_hook->kernel_hiding && g_hook->zygote_unmounted_times < 5 &&
+        g_hook->zygote_traces.size() == 0) {
         info_flags = zygiskd::GetProcessFlags(args.app->uid);
+    }
+    // KernelSU + SUSFS unmounts module traces in each app at setuid, so Zygote's own mount
+    // namespace is not scanned or unmounted; the daemon decides this once per boot.
+    if (!g_hook->kernel_hiding && (info_flags & PROCESS_KERNEL_HIDING)) {
+        g_hook->kernel_hiding = true;
+        LOGI("kernel-level hiding (KernelSU + SUSFS) owns per-app unmounting");
+    }
 
+    if (!g_hook->kernel_hiding && g_hook->zygote_unmounted_times < 5 &&
+        g_hook->zygote_traces.size() == 0) {
         g_hook->zygote_traces = check_zygote_traces(info_flags, g_hook->zygote_unmounted_times);
 
         if (!abort_zygote_unmount(g_hook->zygote_traces, info_flags)) {

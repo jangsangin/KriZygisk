@@ -83,6 +83,13 @@ bitflags! {
         const PROCESS_GRANTED_ROOT = 1 << 0;
         /// The process is on the denylist and module mounts should be hidden.
         const PROCESS_ON_DENYLIST = 1 << 1;
+        /// Private: the kernel unmounts module traces in this app itself (it is on the root
+        /// manager's "umount modules" list and PROCESS_KERNEL_HIDING is set), so the injector
+        /// does not switch it to the clean mount namespace.
+        const PROCESS_KERNEL_UNMOUNTS = 1 << 24;
+        /// Private: the kernel (KernelSU + SUSFS) owns per-app unmounting, so the injector
+        /// skips Zygote unmounting (see kernel_hiding.rs).
+        const PROCESS_KERNEL_HIDING = 1 << 25;
         /// The process is a user app on the exclusion list and must not load any module.
         const PROCESS_EXCLUDED = 1 << 26;
         /// The process is the root manager application itself.

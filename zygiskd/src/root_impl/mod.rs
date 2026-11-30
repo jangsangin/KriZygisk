@@ -119,6 +119,13 @@ pub fn take_over_umount() {
     }
 }
 
+/// Leaves per-app module unmounting to the kernel (KernelSU with SUSFS): keeps `kernel_umount` on.
+pub fn hand_umount_to_kernel() {
+    if matches!(get(), RootImpl::KernelSU) {
+        kernelsu::enable_kernel_umount();
+    }
+}
+
 /// Checks if a given UID belongs to the active root manager application.
 pub fn uid_is_manager(uid: i32) -> bool {
     match get() {

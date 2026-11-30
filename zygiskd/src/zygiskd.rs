@@ -11,7 +11,7 @@
 
 use crate::constants::{self, DaemonSocketAction, ProcessFlags, ZKSU_VERSION};
 use crate::config_watch::{self, WatchStatus};
-use crate::{cache_guard, exclude};
+use crate::{cache_guard, exclude, kernel_hiding};
 use crate::mount::{MountNamespace, MountNamespaceManager};
 use crate::utils::{self, UnixStreamExt};
 use crate::{lp_select, root_impl};
@@ -713,6 +713,7 @@ fn handle_get_process_flags(stream: &mut UnixStream) -> Result<()> {
     }
 
     let mut flags = ProcessFlags::empty();
+    let kernel_owns = kernel_hiding::kernel_owns();
     // The exclusion generation this answer is computed from; the cache store below is
     // skipped if a reload published a newer one in the meantime (see cache_guard.rs).
     let mut excl_generation = exclude::generation();
@@ -725,6 +726,11 @@ fn handle_get_process_flags(stream: &mut UnixStream) -> Result<()> {
         }
         if root_impl::uid_should_umount(uid) {
             flags |= ProcessFlags::PROCESS_ON_DENYLIST;
+            // The same answer KernelSU's kernel_umount acts on at setuid. KriZygisk's own
+            // exclusion list (below) can also ask for unmounting; the kernel does not know it.
+            if kernel_owns {
+                flags |= ProcessFlags::PROCESS_KERNEL_UNMOUNTS;
+            }
         }
         if let Ok(app_uid) = u32::try_from(uid) {
             let lk = exclude::lookup(app_uid);
@@ -744,6 +750,10 @@ fn handle_get_process_flags(stream: &mut UnixStream) -> Result<()> {
                 }
             }
         }
+    }
+
+    if kernel_owns {
+        flags |= ProcessFlags::PROCESS_KERNEL_HIDING;
     }
 
     match root_impl::get() {

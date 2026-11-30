@@ -100,6 +100,16 @@ upstream authors.
    packed relocations (before: GLOB_DAT imports in APS2 tables were not found), plus the
    anonymous-continuation fix `9df80d4`. YukiPLT and ByteHook are unchanged.
 
+11. **Kernel-level hiding (`zygiskd/src/kernel_hiding.rs`).** On KernelSU with SUSFS the kernel
+   unmounts module traces per app at setuid. The daemon detects SUSFS once per boot (`ksu_susfs`
+   or `susfs` in `/data/adb/ksu/bin`, `show version`, 2 s timeout), keeps `kernel_umount` on instead
+   of turning it off, and sets two private process flags: `PROCESS_KERNEL_HIDING` (bit 25, Zygote is
+   not scanned or unmounted) and `PROCESS_KERNEL_UNMOUNTS` (bit 24, this uid is on the manager's
+   umount list, so no clean-namespace switch). Both are in `PRIVATE_MASK`; modules never see them.
+   KriZygisk's own exclusion list, `webview_zygote` and `FORCE_DENYLIST_UNMOUNT` keep the switch.
+   `kernel_hiding=auto|on|off` in `config.prop`; status in `kernel_hiding.status`; WebUI tile.
+   Host tests: `zygiskd/hosttest/src/kernel_hiding_tests.rs`.
+
 ## Credits
 
 NeoZygisk — JingMatrix and contributors. NyaZygisk — NkBe and contributors. KriZygisk adds the

@@ -76,6 +76,7 @@ What sets it apart:
 | 🛡 Install | **stops** if another Zygisk is enabled, changes nothing |
 | 🤝 AutoSystemBoost | **recognised exactly**, documented status interface |
 | 🪶 Launch logging | **debug-only** per-process logs; warnings and errors kept |
+| 🧷 KernelSU + SUSFS | **the kernel unmounts**; KriZygisk skips its duplicate Zygote unmount and namespace switch |
 
 Sources and tests for every item are in [UPSTREAM.md](UPSTREAM.md).
 
@@ -125,6 +126,26 @@ Both are **off by default**.
 
 - **Anonymous memory** (`anonymous_memory=1`) turns module mappings in `/proc/self/maps` into anonymous ones. If the system UI fails to start or the card shows `🛰️ Monitor ❌`, turn it off first.
 - **Custom linker** (`custom_linker=1`) loads modules with the built-in ELF loader, so they never enter the system linker's solist. It falls back to the system linker when needed.
+
+## 🧷 Kernel-level hiding (KernelSU + SUSFS)
+
+On a KernelSU kernel with SUSFS (KRILIKD, for example) the kernel already unmounts module traces in every app on the manager's "Umount modules" list, at the moment the app gets its UID. KriZygisk then does not repeat that work:
+
+- the daemon keeps KernelSU's `kernel_umount` **on** instead of turning it off;
+- Zygote's mount namespace is not scanned or unmounted;
+- apps the kernel unmounts are not switched to KriZygisk's clean mount namespace.
+
+What the kernel does not cover stays on: apps on KriZygisk's own exclusion list with unmounting, `webview_zygote`, modules that ask for `FORCE_DENYLIST_UNMOUNT`, linker/solist cleanup and Zygote memory cleanup.
+
+The daemon decides once per boot and writes `kernel_hiding.status` next to `config.prop`; the WebUI shows it as **Hiding: Kernel · SUSFS v…** or **KriZygisk**. The key in `config.prop`:
+
+| `kernel_hiding=` | Behaviour |
+|:---|:---|
+| `auto` (default) | hand over to the kernel on KernelSU when `ksu_susfs` / `susfs` in `/data/adb/ksu/bin` reports a version |
+| `on` | hand over on any KernelSU kernel |
+| `off` | KriZygisk unmounts itself and turns `kernel_umount` off, as before |
+
+APatch and Magisk always keep KriZygisk's own unmounting. The setting applies after a reboot.
 
 ## 🪝 PLT hooks for ZN modules
 

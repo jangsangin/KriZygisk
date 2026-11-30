@@ -287,6 +287,16 @@ pub fn uid_is_manager(uid: i32) -> bool {
 /// Only modern (ioctl) KernelSU exposes this feature; on legacy prctl KernelSU or any
 /// other root solution this is a no-op returning `false`.
 pub fn disable_kernel_umount() {
+    set_kernel_umount(false);
+}
+
+/// Turns KernelSU's `kernel_umount` back on when the kernel (KRILIKD + SUSFS) owns per-app
+/// unmounting: an earlier boot's KriZygisk may have left it off at runtime.
+pub fn enable_kernel_umount() {
+    set_kernel_umount(true);
+}
+
+fn set_kernel_umount(on: bool) {
     let Some(result) = KSU_RESULT.get().and_then(|result| result.as_ref()) else {
         return;
     };
@@ -294,9 +304,10 @@ pub fn disable_kernel_umount() {
         return;
     };
 
-    match set_feature_ioctl(fd, KSU_FEATURE_KERNEL_UMOUNT, 0) {
+    match set_feature_ioctl(fd, KSU_FEATURE_KERNEL_UMOUNT, on as u64) {
+        Ok(()) if on => info!("KernelSU kernel_umount enabled; the kernel owns per-app unmounting"),
         Ok(()) => info!("KernelSU kernel_umount disabled; KriZygisk owns mount cleanup"),
-        Err(error) => warn!("Failed to disable KernelSU kernel_umount: {}", error),
+        Err(error) => warn!("Failed to set KernelSU kernel_umount={}: {}", on, error),
     }
 }
 

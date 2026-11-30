@@ -17,8 +17,8 @@ const SRP_OK = 'schema=1\nstate=already_ok\naction=boot\ndevice=oneplus\ncompat=
 const APPS = 'package:com.example.app\npackage:org.very.long.package.name.that.keeps.going.and.going.forever.app\npackage:com.shared.one\n---UIDS---\ncom.example.app 10123\norg.very.long.package.name.that.keeps.going.and.going.forever.app 10124\ncom.shared.one 10200\ncom.shared.two 10200\nandroid 1000\n';
 
 function statusOut(o) {
-  o = Object.assign({ prop: PROP, root: 'root=KernelSU\nversion_text=ksud 1.0.0\n', rom: 'ro.build.version.oplusrom.display=ColorOS 16.0\n', config: 'exclude_apps=com.example.app\n', modules: MODULES, watch: WATCH_OK, srp: SRP_OK, asb: '' }, o || {});
-  return ['PROP', 'ROOT', 'ROM', 'ASB', 'CONFIG', 'MODULES', 'WATCH', 'SRP'].map((k) => `---${k}---\n${o[k.toLowerCase()] ? b64(o[k.toLowerCase()]) : ''}`).join('\n') + '\n';
+  o = Object.assign({ prop: PROP, root: 'root=KernelSU\nversion_text=ksud 1.0.0\n', rom: 'ro.build.version.oplusrom.display=ColorOS 16.0\n', config: 'exclude_apps=com.example.app\n', modules: MODULES, watch: WATCH_OK, srp: SRP_OK, asb: '', kh: '' }, o || {});
+  return ['PROP', 'ROOT', 'ROM', 'ASB', 'CONFIG', 'MODULES', 'WATCH', 'SRP', 'KH'].map((k) => `---${k}---\n${o[k.toLowerCase()] ? b64(o[k.toLowerCase()]) : ''}`).join('\n') + '\n';
 }
 
 async function open(browser, opt) {
@@ -341,6 +341,32 @@ async function open(browser, opt) {
     await p.waitForTimeout(3000);
     const t1 = await p.evaluate(() => window.__timers); const n1 = await p.evaluate(() => window.__cmds.length);
     ok(n1 === n0 && t1 - t0 <= 1, `idle page: commands ${n0}->${n1}, timers ${t0}->${t1}`);
+    await ctx.close();
+  }
+  // ---- unmount owner tile (kernel_hiding.status)
+  {
+    const KH_KERNEL = 'schema=1\nmode=auto\nsusfs=detected\nsusfs_version=v1.5.9\nunmount_owner=kernel\n';
+    const KH_OWN = 'schema=1\nmode=auto\nsusfs=absent\nsusfs_version=\nunmount_owner=krizygisk\n';
+    const read = (p) => p.evaluate(() => ({ hidden: document.getElementById('t-hiding').hidden, v: document.getElementById('v-hiding').textContent,
+      sub: document.getElementById('v-hiding-sub').textContent, tone: document.getElementById('v-hiding').dataset.tone || '' }));
+    for (const [name, kh, lang, check] of [
+      ['kernel ru', KH_KERNEL, 'ru', (r) => !r.hidden && r.v === 'Ядро · ⁦SUSFS v1.5.9⁩' && /не дублирует/.test(r.sub) && r.tone === 'good'],
+      ['kernel en', KH_KERNEL, 'en', (r) => !r.hidden && r.v === 'Kernel · ⁦SUSFS v1.5.9⁩' && /does not repeat/.test(r.sub)],
+      ['kernel forced, no susfs', KH_KERNEL.replace('susfs=detected', 'susfs=no_answer').replace('v1.5.9', ''), 'ru', (r) => !r.hidden && r.v === 'Ядро'],
+      ['own', KH_OWN, 'ru', (r) => !r.hidden && r.v === 'KriZygisk' && r.sub === 'Размонтирует KriZygisk' && r.tone === ''],
+      ['own zh', KH_OWN, 'zh', (r) => !r.hidden && r.sub === '由 KriZygisk 卸载'],
+      ['missing file', '', 'ru', (r) => r.hidden],
+      ['unknown owner', 'unmount_owner=magisk\n', 'ru', (r) => r.hidden],
+      ['hostile version', KH_KERNEL.replace('v1.5.9', '<img src=x onerror=alert(1)>'), 'ru', (r) => !r.hidden && r.v === 'Ядро · ⁦SUSFS⁩' && !/[<>]/.test(r.v)],
+    ]) {
+      const { p, ctx } = await open(browser, { status: { kh }, storage: { 'krizygisk.lang': lang }, wait: 400 });
+      const r = await read(p);
+      ok(check(r), `hiding tile ${name} ` + JSON.stringify(r));
+      await ctx.close();
+    }
+    const { p, ctx } = await open(browser, { wait: 400 });
+    const cmd = await p.evaluate(() => window.__cmds.find((c) => /---PROP---/.test(c)) || '');
+    ok(/---KH---/.test(cmd) && /base64 < \/data\/system_de\/nyazygisk\/kernel_hiding\.status/.test(cmd), 'status command reads kernel_hiding.status');
     await ctx.close();
   }
   // ---- loading, error, empty states

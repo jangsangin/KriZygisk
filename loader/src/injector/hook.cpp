@@ -156,6 +156,13 @@ DCL_HOOK_FUNC(static int, unshare, int flags) {
     if (g_ctx && (flags & CLONE_NEWNS) && !(g_ctx->flags & SERVER_FORK_AND_SPECIALIZE)) {
         bool should_unmount = !(g_ctx->info_flags & (PROCESS_IS_MANAGER | PROCESS_GRANTED_ROOT)) &&
                               (g_ctx->flags & DO_REVERT_UNMOUNT);
+        // With kernel-level hiding the kernel unmounts the apps on the root manager's "umount
+        // modules" list itself at setuid. Processes outside it that still ask for a clean view
+        // (KriZygisk's exclusion list, webview_zygote, FORCE_DENYLIST_UNMOUNT) keep the switch.
+        if (should_unmount && g_hook->kernel_hiding &&
+            (g_ctx->info_flags & PROCESS_KERNEL_UNMOUNTS)) {
+            should_unmount = false;
+        }
         if (!should_unmount && g_hook->zygote_unmounted_times > 0) {
             ZygiskContext::update_mount_namespace(zygiskd::MountNamespace::Root);
         }

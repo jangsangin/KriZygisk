@@ -711,7 +711,8 @@ html[data-theme="glass"] .toggle-row input:checked ~ .switch::after {
   margin-inline-start: auto;
 }
 
-.kv-value[data-tone="good"] { color: var(--good); }
+.kv-value[data-tone="good"],
+.tile-value[data-tone="good"] { color: var(--good); }
 .kv-value[data-tone="warn"] { color: var(--warn); }
 .kv-value[data-tone="bad"] { color: var(--bad); }
 

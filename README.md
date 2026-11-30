@@ -28,7 +28,7 @@
 <p align="center">
   <a href="https://github.com/krilikd-factory/KriZygisk/actions/workflows/ci.yml?query=branch%3Amaster"><img src="https://img.shields.io/badge/⬇️_Download_(CI)-16a34a?style=for-the-badge&logo=github&logoColor=white" alt="Download"></a>
   <a href="UPSTREAM.md"><img src="https://img.shields.io/badge/🧬_Upstream_%26_differences-0f766e?style=for-the-badge&logo=github&logoColor=white" alt="Upstream and differences"></a>
-  <a href="https://t.me/DKomsomol"><img src="https://img.shields.io/badge/Telegram-229ED9?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram"></a>
+  <a href="https://t.me/AutoSystemBoost/3425"><img src="https://img.shields.io/badge/Telegram-229ED9?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram"></a>
 </p>
 
 ## ⚡ What is KriZygisk?

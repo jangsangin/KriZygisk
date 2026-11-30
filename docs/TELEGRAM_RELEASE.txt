@@ -1,0 +1,19 @@
+# KriZygisk release post for the Zygisk topic of the ASB group (sent only on the owner's command).
+# Format: "@title ...", "## <emoji> Section", "- bullet", "@footer ...". Lines starting with # are skipped.
+# Keep it short: Telegram allows 1024 visible characters in a caption; bullets are dropped from the
+# end of the longest section if the post is too long (title, footer and links are always kept).
+@title 🧬 KriZygisk — новый релиз!
+## ✨ Главное
+- Собственный Zygisk для ASB: форк NeoZygisk (через NyaZygisk), GPL-3.0
+- Оба API модулей в одном: Magisk Zygisk v5 и Zygisk Next v4
+- Конфиг по событиям (inotify): никакого опроса раз в секунду
+- Битый конфиг больше не стирает список исключений
+- Легче при запуске приложений: лишние логи убраны из release
+## 🎨 Интерфейс
+- Карточка модуля: 🟢 KriZygisk · 🛰️ Monitor ✅ · 🧬 Zygote ✅
+- WebUI на русском, чёрная AMOLED-тема в зелёном цвете ASB
+- Безопасный resetprop для OnePlus — только по вашему выбору
+## 🤝 ASB + KriZygisk
+- ASB распознаёт KriZygisk и показывает его реальное состояние
+- Лучшая связка: KernelSU Next + KriZygisk + ASB
+@footer ⚠️ Только один Zygisk: KriZygisk заменяет NeoZygisk, NyaZygisk и Zygisk Next. ReZygisk/BreZygisk перед установкой выключите.

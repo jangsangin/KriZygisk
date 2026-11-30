@@ -154,13 +154,15 @@ enum : uint32_t {
     PROCESS_KERNEL_HIDING = (1u << 25),
     // ...and this app is one the kernel unmounts itself at setuid: no clean-namespace switch.
     PROCESS_KERNEL_UNMOUNTS = (1u << 24),
+    // The daemon wants this process to report what each module did (once per start/refresh).
+    PROCESS_WANT_MODULE_REPORT = (1u << 23),
     PROCESS_EXCLUDED = (1u << 26),
     PROCESS_IS_MANAGER = (1u << 27),
     PROCESS_ROOT_IS_APATCH = (1u << 28),
     PROCESS_ROOT_IS_KSU = (1u << 29),
     PROCESS_ROOT_IS_MAGISK = (1u << 30),
 
-    PRIVATE_MASK = (PROCESS_KERNEL_UNMOUNTS | PROCESS_KERNEL_HIDING | PROCESS_EXCLUDED | PROCESS_IS_MANAGER | PROCESS_ROOT_IS_APATCH |
+    PRIVATE_MASK = (PROCESS_WANT_MODULE_REPORT | PROCESS_KERNEL_UNMOUNTS | PROCESS_KERNEL_HIDING | PROCESS_EXCLUDED | PROCESS_IS_MANAGER | PROCESS_ROOT_IS_APATCH |
                     PROCESS_ROOT_IS_KSU | PROCESS_ROOT_IS_MAGISK),
     UNMOUNT_MASK = PROCESS_ON_DENYLIST
 };

@@ -72,8 +72,12 @@ pub enum DaemonSocketAction {
     RefreshModules,
     /// Register a `SOCK_DGRAM` broker socketpair end created in `hyos_spawner` so
     /// specialized app children can request ZN companion streams via `SCM_RIGHTS`
-    /// without connecting to `cp64.sock`. Must stay last to match `SocketAction` in `daemon.hpp`.
+    /// without connecting to `cp64.sock`.
     RegisterZnCompanionBroker,
+    /// What each module did in the reporting process (loaded / failed), sent once after the
+    /// daemon asks for it through `PROCESS_WANT_MODULE_REPORT`. Must stay last to match
+    /// `zkd_action` in `zkd_daemon.h`.
+    ReportModuleLoads,
 }
 
 bitflags! {
@@ -83,6 +87,9 @@ bitflags! {
         const PROCESS_GRANTED_ROOT = 1 << 0;
         /// The process is on the denylist and module mounts should be hidden.
         const PROCESS_ON_DENYLIST = 1 << 1;
+        /// Private: the daemon wants this process to report what each module did
+        /// (`ReportModuleLoads`). Set until the first report after a start or refresh.
+        const PROCESS_WANT_MODULE_REPORT = 1 << 23;
         /// Private: the kernel unmounts module traces in this app itself (it is on the root
         /// manager's "umount modules" list and PROCESS_KERNEL_HIDING is set), so the injector
         /// does not switch it to the clean mount namespace.

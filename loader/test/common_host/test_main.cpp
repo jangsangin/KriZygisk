@@ -786,8 +786,32 @@ static void file_scenarios() {
     });
 }
 
+#ifndef OLD_IMPL
+// Requests the C++ reference never had: checked here against fixed expectations.
+static void extra_scenarios() {
+    const std::string name_a = "modA", name_b = "mod_b";
+    scenario("report_module_loads",
+             {accept_(), expect(1 + 8 + 3 + 8 + (8 + 4 + 1) + (8 + 5 + 1)), send_(u8(1)), end_()}, [] {
+                 const char *names[] = {"modA", "mod_b"};
+                 const uint8_t codes[] = {ZKD_LOAD_LOADED, ZKD_LOAD_NO_ENTRY};
+                 return std::to_string(zkd_report_module_loads("app", names, codes, 2));
+             });
+    scenario("report_module_loads_refused", {accept_(), expect(1 + 8 + 13 + 8), send_(u8(0)), end_()}, [] {
+        return std::to_string(zkd_report_module_loads("system_server", nullptr, nullptr, 0));
+    });
+}
+#endif
+
 int main(int argc, char **argv) {
     char tmpl[] = "/tmp/kz-common-XXXXXX";
+#ifndef OLD_IMPL
+    // `t_new extra <dir>`: only the requests the reference does not have.
+    if (argc > 2 && strcmp(argv[1], "extra") == 0) {
+        g_root = argv[2];
+        extra_scenarios();
+        return 0;
+    }
+#endif
     g_root = argc > 1 ? argv[1] : mkdtemp(tmpl);
     socket_scenarios();
     file_scenarios();

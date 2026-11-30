@@ -33,6 +33,15 @@ enum zkd_action {
     ZKD_REPORT_ZN_MODULE,
     ZKD_REFRESH_MODULES,
     ZKD_REGISTER_ZN_COMPANION_BROKER,
+    ZKD_REPORT_MODULE_LOADS,
+};
+
+/// Per-module result codes for zkd_report_module_loads (settings.rs `LoadResult`).
+enum zkd_load_result {
+    ZKD_LOAD_LOADED = 1,
+    ZKD_LOAD_DLOPEN_FAILED = 2,
+    ZKD_LOAD_NO_ENTRY = 3,
+    ZKD_LOAD_REJECTED = 4,
 };
 
 enum zkd_mount_namespace { ZKD_NS_CLEAN, ZKD_NS_ROOT };
@@ -95,6 +104,11 @@ void zkd_zygote_restart(void);
 void zkd_system_server_started(void);
 int zkd_get_shared_memory_fd(void);
 void zkd_unmap_shared_memory(void);
+
+/// Reports what each module did in this process (`reporter` is "app" or "system_server").
+/// Sent only when the daemon asked for it (PROCESS_WANT_MODULE_REPORT); waits for the ack.
+bool zkd_report_module_loads(const char *reporter, const char *const *names,
+                             const uint8_t *codes, size_t count);
 
 /// Asks the daemon to rebuild its module snapshot from disk, and waits for the result.
 /// Synchronous on purpose: the rearm path must not inject against a stale snapshot.

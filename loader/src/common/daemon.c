@@ -475,6 +475,28 @@ int zkd_get_shared_memory_fd(void) {
     return shm_fd < 0 ? -1 : shm_fd;
 }
 
+bool zkd_report_module_loads(const char *reporter, const char *const *names,
+                             const uint8_t *codes, size_t count) {
+    int fd = zkd_connect(1);
+    if (fd == -1) {
+        PLOGE("ReportModuleLoads");
+        return false;
+    }
+    bool ok = zkd_write_u8(fd, ZKD_REPORT_MODULE_LOADS) &&
+              zkd_write_string(fd, reporter, strlen(reporter)) && zkd_write_usize(fd, count);
+    for (size_t i = 0; ok && i < count; i++) {
+        const char *n = names[i] ? names[i] : "";
+        ok = zkd_write_string(fd, n, strlen(n)) && zkd_write_u8(fd, codes[i]);
+    }
+    if (!ok) {
+        PLOGE("ReportModuleLoads: write request");
+    } else {
+        ok = zkd_read_u8(fd) == 1;
+    }
+    close_keep_errno(fd);
+    return ok;
+}
+
 bool zkd_refresh_modules(void) {
     // Same retry budget as PingHeartbeat: a rearm can reach here immediately after the
     // monitor forked the daemon, before it has bound its socket, and the whole point of

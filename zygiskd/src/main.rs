@@ -77,6 +77,8 @@ mod cache_guard;
 mod companion;
 mod config_watch;
 mod constants;
+mod crash_guard;
+mod settings;
 mod dl;
 mod exclude;
 mod kernel_hiding;

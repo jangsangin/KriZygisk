@@ -11,7 +11,7 @@
 
 use crate::constants::{self, DaemonSocketAction, ProcessFlags, ZKSU_VERSION};
 use crate::config_watch::{self, WatchStatus};
-use crate::{cache_guard, exclude, kernel_hiding};
+use crate::{cache_guard, crash_guard, exclude, kernel_hiding, settings};
 use crate::mount::{MountNamespace, MountNamespaceManager};
 use crate::utils::{self, UnixStreamExt};
 use crate::{lp_select, root_impl};
@@ -30,7 +30,7 @@ use std::{
     path::{Path, PathBuf},
     process::{Child, Command},
     sync::{
-        atomic::{fence, AtomicBool, Ordering},
+        atomic::{fence, AtomicBool, AtomicU8, Ordering},
         mpsc, Arc, Mutex, OnceLock, RwLock,
     },
     thread,
@@ -117,10 +117,164 @@ impl AppContext {
         // which closes its library memfds and its companion sockets. A companion whose
         // socket is closed has no remaining caller, so it exits on its own.
         *self.modules.write().unwrap() = Arc::new(modules);
+        request_module_report();
         self.zn_companions.lock().unwrap().clear();
         self.reap_companions();
         info!("Module snapshot refreshed: {} module(s) {:?}", count, names);
         Ok(count)
+    }
+}
+
+/// Modules suspended for this boot by the crash guard (crash_guard.rs). Read by every module
+/// scan, written only by the guard thread.
+static SUSPENDED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Set while the daemon wants the next injected process to report module results.
+static WANT_MODULE_REPORT: AtomicBool = AtomicBool::new(true);
+/// `denylist_mode` (settings.rs), re-read whenever config.prop changes.
+static DENYLIST_MODE: AtomicU8 = AtomicU8::new(2);
+/// The last module results reported, rewritten with the suspended list when that changes.
+static MODULE_RESULTS: Mutex<(String, Vec<(String, settings::LoadResult)>)> = Mutex::new((String::new(), Vec::new()));
+/// /dev/kmsg when `dmesg_log=1`: key daemon events then survive a crash in pstore.
+static KMSG: OnceLock<Option<fs::File>> = OnceLock::new();
+
+/// Mirrors one key event into the kernel log when `dmesg_log=1` (warning level, so the
+/// console ramoops keeps it). Never called per app launch.
+pub fn kmsg_note(msg: &str) {
+    if let Some(Some(f)) = KMSG.get() {
+        use std::io::Write;
+        let line: String = msg.chars().filter(|c| !c.is_control()).take(400).collect();
+        let _ = (&*f).write_all(format!("<4>krizygisk: {}\n", line).as_bytes());
+    }
+}
+
+fn denylist_mode() -> u8 {
+    DENYLIST_MODE.load(Ordering::Relaxed)
+}
+
+/// Re-reads denylist_mode; a change drops the cached process flags.
+fn reload_denylist_mode() {
+    let text = fs::read_to_string(exclude::CONFIG_PATH).unwrap_or_default();
+    let mode = settings::parse_denylist_mode(&text).code();
+    if DENYLIST_MODE.swap(mode, Ordering::SeqCst) != mode {
+        info!("denylist_mode is now {}", mode);
+        invalidate_process_flag_cache();
+    }
+}
+
+fn write_modules_status() {
+    let suspended = SUSPENDED.lock().unwrap().clone();
+    let results = MODULE_RESULTS.lock().unwrap();
+    let text = settings::modules_status_text(&results.0, &results.1, &suspended);
+    let dst = config_dir().join("modules.status");
+    let tmp = config_dir().join("modules.status.tmp");
+    if fs::write(&tmp, text).is_ok() {
+        let _ = fs::rename(&tmp, &dst);
+    }
+}
+
+/// Asks the next injected process for module results (after a start or a refresh).
+fn request_module_report() {
+    WANT_MODULE_REPORT.store(true, Ordering::SeqCst);
+    invalidate_process_flag_cache();
+}
+
+fn handle_report_module_loads(stream: &mut UnixStream, context: &AppContext) -> Result<()> {
+    let reporter = stream.read_string()?;
+    let count = stream.read_usize()?;
+    if count > 4096 {
+        bail!("ReportModuleLoads: {} entries", count);
+    }
+    let served: std::collections::HashSet<String> =
+        context.modules().iter().map(|m| m.name.clone()).collect();
+    let mut results = Vec::new();
+    for _ in 0..count {
+        let name = stream.read_string()?;
+        let code = stream.read_u8()?;
+        if let Some(r) = settings::LoadResult::from_code(code) {
+            if served.contains(&name) {
+                if r != settings::LoadResult::Loaded {
+                    warn!("Module `{}` did not load in {}: {}", name, reporter, r.as_str());
+                    kmsg_note(&format!("module {} did not load in {}: {}", name, reporter, r.as_str()));
+                }
+                results.push((name, r));
+            }
+        }
+    }
+    *MODULE_RESULTS.lock().unwrap() = (reporter, results);
+    write_modules_status();
+    if WANT_MODULE_REPORT.swap(false, Ordering::SeqCst) {
+        invalidate_process_flag_cache();
+    }
+    stream.write_u8(1)?;
+    Ok(())
+}
+
+fn is_suspended(module: &str) -> bool {
+    SUSPENDED.lock().unwrap().iter().any(|m| m == module)
+}
+
+fn config_dir() -> &'static Path {
+    Path::new(exclude::CONFIG_PATH).parent().unwrap_or(Path::new("/"))
+}
+
+/// Loads this boot's crash-guard state before the first module scan, so a daemon restarted
+/// after a Zygote crash never serves a suspended module again. Returns (enabled, state).
+fn init_crash_guard() -> (bool, crash_guard::State) {
+    let enabled = crash_guard::parse_enabled(&fs::read_to_string(exclude::CONFIG_PATH).unwrap_or_default());
+    let boot_id = crash_guard::read_boot_id();
+    let saved = fs::read_to_string(config_dir().join(crash_guard::STATUS_NAME)).unwrap_or_default();
+    let state = crash_guard::parse_status(&saved, &boot_id);
+    if enabled && !state.suspended.is_empty() {
+        warn!("Crash guard: modules suspended for this boot: {:?}", state.suspended);
+        *SUSPENDED.lock().unwrap() = state.suspended.clone();
+    }
+    crash_guard::write_status(config_dir(), enabled, &state);
+    (enabled, state)
+}
+
+/// Reads new tombstones of this boot when /data/tombstones changes (inotify, no timer) and
+/// suspends a module that crashed Zygote or system_server; the module snapshot is then
+/// rebuilt without it, so the next Zygote does not load it.
+fn spawn_crash_guard(context: Arc<AppContext>, mut state: crash_guard::State) {
+    let result = thread::Builder::new().name("zygiskd-crash-guard".into()).spawn(move || {
+        let dir = Path::new(crash_guard::TOMBSTONE_DIR);
+        let modules_dir = Path::new(constants::PATH_MODULES_DIR);
+        let since = crash_guard::boot_epoch();
+        let mut index = crash_guard::BuildIdIndex::default();
+        let watch = match crash_guard::watch_dir(crash_guard::TOMBSTONE_DIR) {
+            Ok(fd) => Some(fd),
+            Err(e) => {
+                warn!("Crash guard: cannot watch {}: {}", crash_guard::TOMBSTONE_DIR, e);
+                None
+            }
+        };
+        loop {
+            let seen_before = state.seen.len();
+            let newly = crash_guard::scan(dir, since, &mut state, || crash_guard::module_libraries(modules_dir), &mut index);
+            if !newly.is_empty() {
+                for m in &newly {
+                    warn!("Crash guard: `{}` crashed Zygote or system_server; suspended until reboot", m);
+                    kmsg_note(&format!("crash guard suspended module {} until reboot", m));
+                }
+                *SUSPENDED.lock().unwrap() = state.suspended.clone();
+                write_modules_status();
+                crash_guard::write_status(config_dir(), true, &state);
+                if let Err(e) = context.refresh_modules() {
+                    warn!("Crash guard: module refresh failed: {:?}", e);
+                }
+            } else if state.seen.len() != seen_before {
+                crash_guard::write_status(config_dir(), true, &state);
+            }
+            let Some(fd) = watch.as_ref() else { break };
+            if let Err(e) = crash_guard::wait_events(fd) {
+                warn!("Crash guard: watch stopped: {}", e);
+                break;
+            }
+        }
+    });
+    if let Err(e) = result {
+        warn!("Crash guard: cannot start: {}", e);
     }
 }
 
@@ -163,6 +317,16 @@ pub fn main(tmp_path: Option<&str>, self_exe: PathBuf) -> Result<()> {
     info!("Welcome to KriZygisk ({}) !", ZKSU_VERSION);
 
     initialize_globals(tmp_path, self_exe)?;
+    let config_text = fs::read_to_string(exclude::CONFIG_PATH).unwrap_or_default();
+    let _ = KMSG.set(if settings::parse_dmesg_log(&config_text) {
+        fs::OpenOptions::new().write(true).open("/dev/kmsg").ok()
+    } else {
+        None
+    });
+    DENYLIST_MODE.store(settings::parse_denylist_mode(&config_text).code(), Ordering::SeqCst);
+    kmsg_note(&format!("daemon {} started, root {:?}, denylist_mode {}", ZKSU_VERSION, root_impl::get(), denylist_mode()));
+    let (crash_guard_on, crash_state) = init_crash_guard();
+    write_modules_status();
     // Lenient at startup where a refresh is strict: the daemon serves the heartbeat, the
     // process flags and the mount namespaces too, and all of those are worth having even
     // when the module set could not be read. A later `RefreshModules` can still pick it up.
@@ -185,6 +349,9 @@ pub fn main(tmp_path: Option<&str>, self_exe: PathBuf) -> Result<()> {
     });
     let listener = create_daemon_socket()?;
     let watcher = spawn_config_watcher();
+    if crash_guard_on {
+        spawn_crash_guard(Arc::clone(&context), crash_state);
+    }
 
     // Bounded worker pool so a stalled client can never block accept() and bursts
     // never exhaust thread limits or panic on thread::spawn.
@@ -376,6 +543,14 @@ fn handle_connection(mut stream: UnixStream, context: &Arc<AppContext>) -> Resul
                 return Ok(());
             }
             handle_report_zn_module(&mut stream, context)?;
+        }
+        DaemonSocketAction::ReportModuleLoads => {
+            if !matches!(peer, Some(0) | Some(AID_SYSTEM)) {
+                warn!("ReportModuleLoads: rejecting request from untrusted peer {:?}", peer);
+                stream.write_u8(0)?;
+                return Ok(());
+            }
+            handle_report_module_loads(&mut stream, context)?;
         }
         DaemonSocketAction::RegisterZnCompanionBroker => {
             if peer != Some(0) {
@@ -584,6 +759,10 @@ fn load_modules() -> Result<Vec<Module>> {
         if !so_path.exists() || disabled_flag.exists() || remove_flag.exists() {
             continue;
         }
+        if is_suspended(&name) {
+            warn!("Skipping module `{}`: suspended for this boot by the crash guard", name);
+            continue;
+        }
 
         info!("Loading module `{}`...", name);
         match create_library_fd(&so_path, "zygisk-module") {
@@ -724,12 +903,17 @@ fn handle_get_process_flags(stream: &mut UnixStream) -> Result<()> {
         if root_impl::uid_granted_root(uid) {
             flags |= ProcessFlags::PROCESS_GRANTED_ROOT;
         }
-        if root_impl::uid_should_umount(uid) {
+        // denylist_mode 0 ignores the root manager's DenyList entirely.
+        if denylist_mode() != 0 && root_impl::uid_should_umount(uid) {
             flags |= ProcessFlags::PROCESS_ON_DENYLIST;
             // The same answer KernelSU's kernel_umount acts on at setuid. KriZygisk's own
             // exclusion list (below) can also ask for unmounting; the kernel does not know it.
             if kernel_owns {
                 flags |= ProcessFlags::PROCESS_KERNEL_UNMOUNTS;
+            }
+            // denylist_mode 1: unmount and load no module, as for an excluded app.
+            if denylist_mode() == 1 {
+                flags |= ProcessFlags::PROCESS_EXCLUDED;
             }
         }
         if let Ok(app_uid) = u32::try_from(uid) {
@@ -752,6 +936,9 @@ fn handle_get_process_flags(stream: &mut UnixStream) -> Result<()> {
         }
     }
 
+    if WANT_MODULE_REPORT.load(Ordering::SeqCst) {
+        flags |= ProcessFlags::PROCESS_WANT_MODULE_REPORT;
+    }
     if kernel_owns {
         flags |= ProcessFlags::PROCESS_KERNEL_HIDING;
     }
@@ -1288,6 +1475,9 @@ fn scan_zn_modules_for_target(process_name: &str, process_path: &str) -> Result<
         if !zn_file.exists() || disabled.exists() || remove.exists() {
             continue;
         }
+        if entry.file_name().to_str().is_some_and(is_suspended) {
+            continue;
+        }
 
         let content = match fs::read_to_string(&zn_file) {
             Ok(c) => c,
@@ -1624,6 +1814,7 @@ fn spawn_config_watcher() -> Option<config_watch::Watcher> {
                 invalidate_process_flag_cache();
             }
             CACHE_ALLOWED.store(true, Ordering::SeqCst);
+            reload_denylist_mode();
             write_watcher_status(true);
             debug!("config.prop {:?}: {}", trigger, result.code());
         }),

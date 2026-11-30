@@ -56,8 +56,17 @@ run "$OUT/t_old" > "$OUT/old.txt"
 run "$OUT/t_new" > "$OUT/new.txt"
 ASAN_OPTIONS=detect_leaks=1 run "$OUT/t_asan" > "$OUT/asan.txt"
 
+run "$OUT/t_new" extra > "$OUT/extra.txt" 2>&1 || true
 fail=0
 scenarios=$(grep -c '^== ' "$OUT/new.txt")
+# report_module_loads: action 15, reporter "app", 2 entries (modA loaded, mod_b no entry), ack.
+want_req="0f0300000000000000617070020000000000000004000000000000006d6f64410105000000000000006d6f645f6203|"
+if ! grep -q "daemon: \[conn\]$want_req" "$OUT/extra.txt" || ! grep -A1 '^== report_module_loads$' "$OUT/extra.txt" | grep -q 'result: 1$' \
+    || ! grep -A1 '^== report_module_loads_refused$' "$OUT/extra.txt" | grep -q 'result: 0$' || grep -q 'leaked fds: [^0]' "$OUT/extra.txt"; then
+    echo "FAIL: ReportModuleLoads request/ack"
+    cat "$OUT/extra.txt"
+    fail=1
+fi
 if ! diff -u "$OUT/old.txt" "$OUT/new.txt" > "$OUT/diff.txt"; then
     echo "FAIL: C transcript differs from the C++ reference ($BASE):"
     cat "$OUT/diff.txt"
@@ -78,5 +87,5 @@ if grep 'leaked fds:' "$OUT/new.txt" | grep -vq 'leaked fds: 0$'; then
     grep -B4 'leaked fds: [^0]' "$OUT/new.txt"
     fail=1
 fi
-[ "$fail" -eq 0 ] && echo "common_host: $scenarios scenarios, C == C++ ($BASE), ASan/UBSan clean"
+[ "$fail" -eq 0 ] && echo "common_host: $scenarios scenarios, C == C++ ($BASE), ASan/UBSan clean; 2 new-request checks"
 exit "$fail"

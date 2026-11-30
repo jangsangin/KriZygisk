@@ -416,13 +416,19 @@ void ZygiskContext::fork_post() {
 void ZygiskContext::run_modules_pre() {
     auto ms = zygiskd::ReadModules();
     auto size = ms.size();
+    // What each module did here; sent to the daemon only when it asked (see below).
+    std::vector<uint8_t> results(size, ZKD_LOAD_LOADED);
     for (size_t i = 0; i < size; i++) {
         auto &m = ms[i];
         bool via_system = false;
         void *handle = modloader::Dlopen(m.memfd, "zygisk-module", &via_system);
-        if (!handle) continue;
+        if (!handle) {
+            results[i] = ZKD_LOAD_DLOPEN_FAILED;
+            continue;
+        }
         void *entry = modloader::Dlsym(handle, "zygisk_module_entry");
         if (!entry) {
+            results[i] = ZKD_LOAD_NO_ENTRY;
             bool closed = modloader::Dlclose(handle);
             if (via_system) {
                 extra_system_loaded++;
@@ -436,6 +442,8 @@ void ZygiskContext::run_modules_pre() {
     for (auto it = modules.begin(); it != modules.end();) {
         it->onLoad(env);
         if (!it->valid()) {
+            if (it->getId() >= 0 && static_cast<size_t>(it->getId()) < results.size())
+                results[static_cast<size_t>(it->getId())] = ZKD_LOAD_REJECTED;
             bool by_system = it->loadedBySystem();
             it->setOption(zygisk::DLCLOSE_MODULE_LIBRARY);
             bool closed = it->tryUnload();
@@ -452,6 +460,20 @@ void ZygiskContext::run_modules_pre() {
             it->preServerSpecialize(args.server);
         }
         ++it;
+    }
+
+    // Report once per daemon start or module refresh: the daemon sets the private flag
+    // until a report arrives, so ordinary launches make no extra connection. system_server
+    // has no app flags of its own here, so it asks (from the shared-memory cache).
+    if (size > 0) {
+        const bool server = (flags & SERVER_FORK_AND_SPECIALIZE) != 0;
+        const uint32_t want = server ? zygiskd::GetProcessFlags(1000) : info_flags;
+        if (want & PROCESS_WANT_MODULE_REPORT) {
+            std::vector<const char *> names;
+            names.reserve(size);
+            for (auto &m : ms) names.push_back(m.name.c_str());
+            zygiskd::ReportModuleLoads(server ? "system_server" : "app", names, results);
+        }
     }
 }
 

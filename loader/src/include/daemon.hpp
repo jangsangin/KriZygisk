@@ -140,6 +140,12 @@ inline int GetSharedMemoryFd() { return zkd_get_shared_memory_fd(); }
 
 inline void UnmapSharedMemory() { zkd_unmap_shared_memory(); }
 
+inline bool ReportModuleLoads(const char* reporter, const std::vector<const char*>& names,
+                              const std::vector<uint8_t>& codes) {
+    return zkd_report_module_loads(reporter, names.data(), codes.data(),
+                                   names.size() < codes.size() ? names.size() : codes.size());
+}
+
 /// Asks the daemon to rebuild its module snapshot from disk, and waits for the result.
 /// Synchronous on purpose: the rearm path must not inject against a stale snapshot.
 inline bool RefreshModules() { return zkd_refresh_modules(); }

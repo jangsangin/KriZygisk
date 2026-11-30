@@ -4,6 +4,7 @@
 # end of the longest section if the post is too long (title, footer and links are always kept).
 @title 🧬 KriZygisk — новый релиз!
 ## ✨ Главное
+- KernelSU + SUSFS (KRILIKD): размонтирование отдано ядру, KriZygisk его не дублирует
 - Оба API модулей в одном: Magisk Zygisk v5 и Zygisk Next v4
 - Надёжные PLT-хуки для ZN-модулей: своя цель у каждой библиотеки, учёт перезагрузки, рабочий оригинал с первого вызова
 - После снятия последнего хука память возвращается в исходное состояние

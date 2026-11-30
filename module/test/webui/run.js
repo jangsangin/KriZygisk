@@ -56,15 +56,16 @@ async function open(browser, opt) {
   // ---- static: parity, keys used, no polling, no foreign identity
   {
     const { p } = await open(browser);
-    const r = await p.evaluate(() => ({ langs: Object.keys(I18N), ru: Object.keys(I18N.ru), zh: Object.keys(I18N.zh), ar: Object.keys(I18N.ar),
-      ph: Object.keys(I18N.ru).filter((k) => ['zh', 'ar'].some((l) => (String(I18N.ru[k]).match(/\{[a-z]\}/g) || []).sort().join() !== (String(I18N[l][k]).match(/\{[a-z]\}/g) || []).sort().join())) }));
+    const r = await p.evaluate(() => ({ langs: Object.keys(I18N), ru: Object.keys(I18N.ru), en: Object.keys(I18N.en), zh: Object.keys(I18N.zh), ar: Object.keys(I18N.ar),
+      ph: Object.keys(I18N.ru).filter((k) => ['en', 'zh', 'ar'].some((l) => (String(I18N.ru[k]).match(/\{[a-z]\}/g) || []).sort().join() !== (String(I18N[l][k]).match(/\{[a-z]\}/g) || []).sort().join())) }));
     const set = (a) => new Set(a);
     const diff = (a, b) => a.filter((k) => !set(b).has(k));
-    ok(r.langs.join() === 'ru,ar,zh' || r.langs.sort().join() === 'ar,ru,zh', 'exactly three languages: ' + r.langs);
+    ok(r.langs.slice().sort().join() === 'ar,en,ru,zh', 'exactly four languages: ' + r.langs);
+    ok(!diff(r.ru, r.en).length && !diff(r.en, r.ru).length, 'RU/EN key parity: ' + diff(r.ru, r.en) + ' / ' + diff(r.en, r.ru));
     ok(!diff(r.ru, r.zh).length && !diff(r.zh, r.ru).length, 'RU/ZH key parity: ' + diff(r.ru, r.zh) + ' / ' + diff(r.zh, r.ru));
     ok(!diff(r.ru, r.ar).length && !diff(r.ar, r.ru).length, 'RU/AR key parity: ' + diff(r.ru, r.ar) + ' / ' + diff(r.ar, r.ru));
     ok(!r.ph.length, 'placeholders differ between languages: ' + r.ph);
-    ok([...html.matchAll(/data-lang="([a-zA-Z-]+)"/g)].map((m) => m[1]).join() === 'ru,zh,ar', 'language selector RU, 中文, العربية');
+    ok([...html.matchAll(/data-lang="([a-zA-Z-]+)"/g)].map((m) => m[1]).join() === 'ru,en,zh,ar', 'language selector RU, EN, 中文, العربية');
     const used = new Set([...html.matchAll(/data-i18n(?:-placeholder|-aria)?="([a-z_]+)"/g)].map((m) => m[1]).concat([...src.matchAll(/\bt\("([a-z_]+)"/g)].map((m) => m[1])));
     ['wm_', 'ws_', 'wr_', 'we_', 'srp_st_', 'srp_k_', 'status_'].forEach(() => {});
     const missing = [...used].filter((k) => !r.ru.includes(k));
@@ -85,7 +86,7 @@ async function open(browser, opt) {
   for (const [name, opt, want] of [
     ['default (en-US system)', { navLang: 'en-US' }, 'ru'], ['ru-RU system', { navLang: 'ru-RU' }, 'ru'], ['ru system', { navLang: 'ru' }, 'ru'],
     ['zh-CN system', { navLang: 'zh-CN' }, 'zh'], ['zh-TW system', { navLang: 'zh-TW' }, 'zh'], ['ar-SA system', { navLang: 'ar-SA' }, 'ar'],
-    ['saved en (no longer offered)', { storage: { 'krizygisk.lang': 'en' }, navLang: 'en-US' }, 'ru'],
+    ['saved en', { storage: { 'krizygisk.lang': 'en' }, navLang: 'ru-RU' }, 'en'],
     ['saved zh-Hans (earlier build)', { storage: { 'krizygisk.lang': 'zh-Hans' } }, 'zh'],
     ['legacy NyaZygisk choice', { storage: { 'nyazygisk.lang': 'zh-Hant' } }, 'zh'], ['saved wins over legacy', { storage: { 'krizygisk.lang': 'ar', 'nyazygisk.lang': 'en' } }, 'ar'],
     ['bogus saved value', { storage: { 'krizygisk.lang': '__proto__' }, navLang: 'en-GB' }, 'ru']]) {
@@ -102,6 +103,9 @@ async function open(browser, opt) {
     await p.click('#lang-select [data-lang="zh"]');
     r = await p.evaluate(() => ({ dir: document.documentElement.dir, hero: document.getElementById('hero-title').textContent }));
     ok(r.dir === 'ltr' && r.hero === '运行正常', 'switch to ZH: back to ltr ' + JSON.stringify(r));
+    await p.click('#lang-select [data-lang="en"]');
+    r = await p.evaluate(() => ({ dir: document.documentElement.dir, lang: document.documentElement.lang, saved: localStorage.getItem('krizygisk.lang'), hero: document.getElementById('hero-title').textContent }));
+    ok(r.dir === 'ltr' && r.lang === 'en' && r.saved === 'en' && r.hero === 'All systems working', 'switch to EN ' + JSON.stringify(r));
     await ctx.close();
   }
 
@@ -132,7 +136,7 @@ async function open(browser, opt) {
 
   // ---- layout matrix
   let cases = 0;
-  for (const scheme of ['dark', 'light']) for (const lang of ['ru', 'ar']) for (const width of [320, 360, 390, 412, 560]) for (const fs of [1, 1.3]) {
+  for (const scheme of ['dark', 'light']) for (const lang of ['ru', 'en', 'ar']) for (const width of [320, 360, 390, 412, 560]) for (const fs of [1, 1.3]) {
     if (scheme === 'light' && (fs !== 1 || width === 390)) continue;
     const { p, ctx, errs } = await open(browser, { scheme, width, height: 800, storage: { 'krizygisk.lang': lang }, wait: 400 });
     cases++;

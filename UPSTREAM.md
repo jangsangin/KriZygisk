@@ -57,7 +57,7 @@ upstream authors.
    status (refreshed only on open and on manual refresh).
    - Styled after AutoSystemBoost's WebUI: capsule switches, mint-to-cyan accents, washed cards
      and ASB's floating navigation dock.
-   - Three languages: Russian (default), Chinese and Arabic, Arabic laid out right to left.
+   - Four languages: Russian (default), English, Chinese and Arabic, Arabic laid out right to left.
    - The device card shows AutoSystemBoost (version, enabled/disabled/pending removal, and
      whether its Zygisk part is installed or parked), read from its `module.prop` and marker
      files only.

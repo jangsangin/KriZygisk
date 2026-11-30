@@ -17,8 +17,8 @@ const SRP_OK = 'schema=1\nstate=already_ok\naction=boot\ndevice=oneplus\ncompat=
 const APPS = 'package:com.example.app\npackage:org.very.long.package.name.that.keeps.going.and.going.forever.app\npackage:com.shared.one\n---UIDS---\ncom.example.app 10123\norg.very.long.package.name.that.keeps.going.and.going.forever.app 10124\ncom.shared.one 10200\ncom.shared.two 10200\nandroid 1000\n';
 
 function statusOut(o) {
-  o = Object.assign({ prop: PROP, root: 'root=KernelSU\nversion_text=ksud 1.0.0\n', rom: 'ro.build.version.oplusrom.display=ColorOS 16.0\n', config: 'exclude_apps=com.example.app\n', modules: MODULES, watch: WATCH_OK, srp: SRP_OK, asb: '', kh: '' }, o || {});
-  return ['PROP', 'ROOT', 'ROM', 'ASB', 'CONFIG', 'MODULES', 'WATCH', 'SRP', 'KH'].map((k) => `---${k}---\n${o[k.toLowerCase()] ? b64(o[k.toLowerCase()]) : ''}`).join('\n') + '\n';
+  o = Object.assign({ prop: PROP, root: 'root=KernelSU\nversion_text=ksud 1.0.0\n', rom: 'ro.build.version.oplusrom.display=ColorOS 16.0\n', config: 'exclude_apps=com.example.app\n', modules: MODULES, watch: WATCH_OK, srp: SRP_OK, asb: '', kh: '', cp: '', ms: '' }, o || {});
+  return ['PROP', 'ROOT', 'ROM', 'ASB', 'CONFIG', 'MODULES', 'WATCH', 'SRP', 'KH', 'CP', 'MS'].map((k) => `---${k}---\n${o[k.toLowerCase()] ? b64(o[k.toLowerCase()]) : ''}`).join('\n') + '\n';
 }
 
 async function open(browser, opt) {
@@ -38,6 +38,7 @@ async function open(browser, opt) {
       if (o.hang) return new Promise(() => {});
       if (/pm list packages/.test(cmd)) return Promise.resolve({ code: 0, stdout: o.apps !== undefined ? o.apps : window.__APPS });
       if (/---PROP---/.test(cmd)) return Promise.resolve({ code: 0, stdout: window.__STATUS });
+      if (/diagnostics\.sh export/.test(cmd)) return Promise.resolve(o.report || { code: 0, stdout: '/sdcard/Download/KriZygisk-report-20261130-120000.tar.gz\n' });
       return Promise.resolve({ code: 0, stdout: '' });
     } };
   }, opt);
@@ -112,7 +113,7 @@ async function open(browser, opt) {
   // ---- no stray English/Chinese in RU
   {
     const { p, ctx } = await open(browser, { wait: 500 });
-    const allow = /^(bit|root|KriZygisk|Zygisk|Zygote|ZN|Root|KernelSU|ABI|SDK|Android|PLT|YukiPLT|ByteHook|LSPlt|Liquid|Glass|ASB|AutoSystemBoost|DenyList|UID|inotify|resetprop|OnePlus|ColorOS|config\.prop|spoof\.prop|packages\.list|UTF|NUL|RU|EN|ro\.[a-z_.]+|ksud|LSPosed|ZN Module|Developers|someone|Riru|module|surfaceflinger|arm64|android15|gabcdef|kri|abc1234|release|com\.[a-z_.]+|org\.[a-z_.]+)$/;
+    const allow = /^(bit|root|KriZygisk|Zygisk|Zygote|ZN|Root|KernelSU|ABI|SDK|Android|PLT|YukiPLT|ByteHook|LSPlt|Liquid|Glass|ASB|AutoSystemBoost|DenyList|system_server|dmesg|UID|inotify|resetprop|OnePlus|ColorOS|config\.prop|spoof\.prop|packages\.list|UTF|NUL|RU|EN|ro\.[a-z_.]+|ksud|LSPosed|ZN Module|Developers|someone|Riru|module|surfaceflinger|arm64|android15|gabcdef|kri|abc1234|release|com\.[a-z_.]+|org\.[a-z_.]+)$/;
     const bad = await p.evaluate((allowSrc) => {
       const allowRe = new RegExp(allowSrc);
       const out = [];
@@ -368,6 +369,67 @@ async function open(browser, opt) {
     const cmd = await p.evaluate(() => window.__cmds.find((c) => /---PROP---/.test(c)) || '');
     ok(/---KH---/.test(cmd) && /base64 < \/data\/system_de\/nyazygisk\/kernel_hiding\.status/.test(cmd), 'status command reads kernel_hiding.status');
     await ctx.close();
+  }
+  // ---- module results, crash suspension, new settings, report
+  {
+    const MS = 'schema=1\nreporter=system_server\nmodule=lsposed|loaded\nmodule=znmod|no_entry\n';
+    const CP = 'schema=1\nenabled=1\nboot_id=b\nsuspended=znmod\n';
+    {
+      const { p, ctx } = await open(browser, { status: { ms: MS }, storage: { 'krizygisk.lang': 'ru' }, wait: 400 });
+      const r = await p.evaluate(() => ({ states: [...document.querySelectorAll('#module-list [data-state]')].map((b) => b.dataset.state + ':' + b.textContent),
+        banner: document.getElementById('v-suspended').hidden }));
+      ok(r.states.join(',') === 'loaded:Загружен,no_entry:Нет точки входа' && r.banner, 'module result badges ' + JSON.stringify(r));
+      await ctx.close();
+    }
+    {
+      const { p, ctx } = await open(browser, { status: { ms: MS, cp: CP }, storage: { 'krizygisk.lang': 'en' }, wait: 400 });
+      const r = await p.evaluate(() => ({ states: [...document.querySelectorAll('#module-list [data-state]')].map((b) => b.dataset.state),
+        banner: document.getElementById('v-suspended').textContent, hidden: document.getElementById('v-suspended').hidden }));
+      ok(r.states.join(',') === 'loaded,suspended' && !r.hidden && /^ZN Module: crashed Zygote/.test(r.banner), 'suspension beats the load result and shows a banner ' + JSON.stringify(r));
+      await ctx.close();
+    }
+    {
+      const evil = 'module=lsposed|<img src=x onerror=alert(1)>\nmodule=x"><b>|loaded\nmodule=znmod|pwned\nsuspended=../../etc\n';
+      const { p, ctx } = await open(browser, { status: { ms: evil, cp: evil }, wait: 400 });
+      const r = await p.evaluate(() => ({ n: document.querySelectorAll('#module-list [data-state]').length, imgs: document.querySelectorAll('#module-list img, #module-list b').length,
+        hidden: document.getElementById('v-suspended').hidden }));
+      ok(r.n === 0 && r.imgs === 0 && r.hidden, 'hostile module status is ignored ' + JSON.stringify(r));
+      await ctx.close();
+    }
+    {
+      const { p, ctx } = await open(browser, { status: { config: 'denylist_mode=1\ncrash_protection=0\ndmesg_log=1\n' }, storage: { 'krizygisk.lang': 'ru' }, wait: 400 });
+      let r = await p.evaluate(() => ({ cp: document.getElementById('crash-protection').checked, dm: document.getElementById('dmesg-log').checked,
+        pressed: [...document.querySelectorAll('#denylist-mode-select button')].map((b) => b.getAttribute('aria-pressed')).join(','),
+        hint: document.getElementById('denylist-mode-hint').textContent }));
+      ok(!r.cp && r.dm && r.pressed === 'false,true,false' && r.hint === 'Размонтировать и не загружать модули', 'settings read from config.prop ' + JSON.stringify(r));
+      await p.click('#denylist-mode-select button[data-mode="0"]'); await p.waitForTimeout(200);
+      await p.click('label[for="crash-protection"]'); await p.waitForTimeout(200);
+      await p.click('label[for="dmesg-log"]'); await p.waitForTimeout(200);
+      const cmds = await p.evaluate(() => window.__cmds.filter((c) => /config\.prop\.tmp/.test(c)).map((c) => (c.match(/printf '([a-z_]+=[0-9])/) || [])[1]));
+      ok(cmds.join(',') === 'denylist_mode=0,crash_protection=1,dmesg_log=0', 'settings written ' + cmds.join(','));
+      r = await p.evaluate(() => document.getElementById('denylist-mode-hint').textContent);
+      ok(r === 'KriZygisk не размонтирует их и загружает модули', 'hint follows the mode ' + r);
+      await ctx.close();
+    }
+    {
+      const { p, ctx } = await open(browser, { wait: 400 });
+      const def = await p.evaluate(() => ({ cp: document.getElementById('crash-protection').checked, dm: document.getElementById('dmesg-log').checked,
+        mode: document.querySelector('#denylist-mode-select button[aria-pressed="true"]').dataset.mode }));
+      ok(def.cp && !def.dm && def.mode === '2', 'defaults: protection on, dmesg off, mode 2 ' + JSON.stringify(def));
+      const before = await p.evaluate(() => window.__cmds.filter((c) => /diagnostics/.test(c)).length);
+      ok(before === 0, 'no report is built without a tap');
+      await p.click('#btn-report'); await p.waitForTimeout(300);
+      const r = await p.evaluate(() => ({ cmds: window.__cmds.filter((c) => /diagnostics/.test(c)), out: document.getElementById('v-report').textContent }));
+      ok(r.cmds.length === 1 && r.cmds[0] === 'sh /data/adb/modules/zygisksu/diagnostics.sh export' && r.out === '/sdcard/Download/KriZygisk-report-20261130-120000.tar.gz', 'report on tap ' + JSON.stringify(r));
+      await ctx.close();
+    }
+    for (const [name, report] of [['failed', { code: 1, stdout: '' }], ['odd path', { code: 0, stdout: '<b>x</b>; rm -rf /\n' }]]) {
+      const { p, ctx } = await open(browser, { report, wait: 400 });
+      await p.click('#btn-report'); await p.waitForTimeout(300);
+      const r = await p.evaluate(() => ({ out: document.getElementById('v-report').textContent, toast: document.getElementById('toast').className }));
+      ok(r.out === '' && /error/.test(r.toast), `report ${name}: no path shown, error toast ` + JSON.stringify(r));
+      await ctx.close();
+    }
   }
   // ---- loading, error, empty states
   {

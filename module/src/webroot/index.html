@@ -137,6 +137,7 @@
           <h2 class="card-title" id="h-modules" data-i18n="modules">Active modules</h2>
           <span class="count" id="v-modules-count">0</span>
         </div>
+        <p class="banner banner-warn" id="v-suspended" role="status" hidden></p>
         <div id="module-list" class="list"></div>
       </section>
 
@@ -156,6 +157,33 @@
             <span class="hint" data-i18n="custom_linker_hint">Load modules without the system linker (experimental)</span>
           </span>
           <input id="custom-linker" type="checkbox" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+        <label class="toggle-row" for="crash-protection">
+          <span class="toggle-text">
+            <span class="strong" data-i18n="crash_protection">Crash protection</span>
+            <span class="hint" data-i18n="crash_protection_hint">A module that crashes Zygote or system_server is turned off until reboot</span>
+          </span>
+          <input id="crash-protection" type="checkbox" role="switch" checked>
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+        <div class="setting-row stacked">
+          <span class="toggle-text">
+            <span class="strong" id="denylist-mode-label" data-i18n="denylist_mode">DenyList apps</span>
+            <span class="hint" id="denylist-mode-hint">Unmount and load modules</span>
+          </span>
+          <div class="segmented wide-3" id="denylist-mode-select" role="group" aria-labelledby="denylist-mode-label">
+            <button type="button" data-mode="0" data-i18n="denylist_mode_0">Ignore</button>
+            <button type="button" data-mode="1" data-i18n="denylist_mode_1">No modules</button>
+            <button type="button" data-mode="2" data-i18n="denylist_mode_2" aria-pressed="true">With modules</button>
+          </div>
+        </div>
+        <label class="toggle-row" for="dmesg-log">
+          <span class="toggle-text">
+            <span class="strong" data-i18n="dmesg_log">Log to dmesg</span>
+            <span class="hint" data-i18n="dmesg_log_hint">Key events are copied to the kernel log and survive a crash</span>
+          </span>
+          <input id="dmesg-log" type="checkbox" role="switch">
           <span class="switch" aria-hidden="true"></span>
         </label>
         <div class="setting-row stacked">
@@ -207,6 +235,15 @@
             <button type="button" class="button primary" id="btn-srp-confirm" data-i18n="srp_apply_confirm">Apply</button>
           </div>
         </div>
+      </section>
+
+      <section class="card" aria-labelledby="h-diag">
+        <h2 class="card-title" id="h-diag" data-i18n="diagnostics">Diagnostics</h2>
+        <p class="hint" data-i18n="report_hint">The report is saved to Downloads only when you tap.</p>
+        <div class="actions">
+          <button type="button" class="button" id="btn-report" data-i18n="report_button">Create report</button>
+        </div>
+        <p class="hint note mono" id="v-report"></p>
       </section>
 
       <section class="card" aria-labelledby="h-watch">

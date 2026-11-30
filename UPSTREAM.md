@@ -131,7 +131,19 @@ upstream authors.
      instead of opening the file again per module (`take_config_snapshot`, `clean.cpp`).
    - Installed on arm64 (binaries, scripts, WebUI): 1,017,399 -> 871,909 bytes.
 
+14. **Crash protection, module results, diagnostics** (ideas from YukiZygisk, Apache-2.0;
+   the code here is our own). `zygiskd/src/crash_guard.rs`: inotify on /data/tombstones, strict
+   attribution (Zygote or system_server; frame `#00`, or the first non-libc frame of an abort)
+   by ELF build id, suspension per boot id in `crash_protection.status`. Module results arrive
+   once per start/refresh through `PROCESS_WANT_MODULE_REPORT` (bit 23) and `ReportModuleLoads`;
+   `modules.status` feeds the WebUI. `denylist_mode` (`zygiskd/src/settings.rs`), `dmesg_log`.
+   `module/src/diagnostics.sh` (+ `action.sh`, `boot-completed.sh`): previous-boot evidence,
+   Action output, report export on request. Tests: `zygiskd/hosttest` (crash guard, settings),
+   `module/test/diagnostics/run.sh` (ash and mksh), WebUI suite.
+
 ## Credits
 
 NeoZygisk — JingMatrix and contributors. NyaZygisk — NkBe and contributors. KriZygisk adds the
-changes above on top of their work.
+changes above on top of their work. Crash protection, per-module results, the DenyList mode,
+the diagnostics bundle and the dmesg mirror follow ideas of YukiZygisk (Rouyashiki developers,
+Apache-2.0, https://github.com/Rouyashiki/YukiZygisk); no YukiZygisk code is included.

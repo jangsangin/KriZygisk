@@ -47,6 +47,28 @@ const I18N = {
     asb_zy_absent: "Zygisk-часть ASB не установлена",
     asb_hint_absent: "AutoSystemBoost — модуль оптимизации; KriZygisk служит для него провайдером Zygisk",
     kernel: "Ядро",
+    crash_protection: "Защита от падений",
+    crash_protection_hint: "Модуль, уронивший Zygote или system_server, отключается до перезагрузки",
+    denylist_mode: "Приложения из DenyList",
+    denylist_mode_0: "Не трогать",
+    denylist_mode_1: "Без модулей",
+    denylist_mode_2: "С модулями",
+    denylist_hint_0: "KriZygisk не размонтирует их и загружает модули",
+    denylist_hint_1: "Размонтировать и не загружать модули",
+    denylist_hint_2: "Размонтировать и загружать модули",
+    dmesg_log: "Логи в dmesg",
+    dmesg_log_hint: "Важные события дублируются в журнал ядра и переживают сбой",
+    ms_loaded: "Загружен",
+    ms_dlopen_failed: "Не загрузился",
+    ms_no_entry: "Нет точки входа",
+    ms_rejected: "Отклонён",
+    ms_suspended: "Отключён до перезагрузки",
+    suspended_banner: "{names}: уронил Zygote или system_server, отключён до перезагрузки",
+    diagnostics: "Диагностика",
+    report_hint: "Отчёт сохраняется в «Загрузки» только по нажатию: статус, журнал KriZygisk и сбои Zygote и system_server прошлой загрузки. Список исключений в него не попадает.",
+    report_button: "Собрать отчёт",
+    report_saved: "Отчёт сохранён в «Загрузки»",
+    report_failed: "Не удалось собрать отчёт",
     hiding: "Скрытие",
     hiding_kernel: "Ядро",
     hiding_sub_kernel: "Размонтирует ядро, KriZygisk не дублирует",
@@ -198,6 +220,28 @@ const I18N = {
     asb_zy_absent: "ASB's Zygisk part is not installed",
     asb_hint_absent: "AutoSystemBoost is a tuning module; KriZygisk is its Zygisk provider",
     kernel: "Kernel",
+    crash_protection: "Crash protection",
+    crash_protection_hint: "A module that crashes Zygote or system_server is turned off until reboot",
+    denylist_mode: "DenyList apps",
+    denylist_mode_0: "Ignore",
+    denylist_mode_1: "No modules",
+    denylist_mode_2: "With modules",
+    denylist_hint_0: "KriZygisk does not unmount them and loads modules",
+    denylist_hint_1: "Unmount and load no modules",
+    denylist_hint_2: "Unmount and load modules",
+    dmesg_log: "Log to dmesg",
+    dmesg_log_hint: "Key events are copied to the kernel log and survive a crash",
+    ms_loaded: "Loaded",
+    ms_dlopen_failed: "Failed to load",
+    ms_no_entry: "No entry point",
+    ms_rejected: "Rejected",
+    ms_suspended: "Off until reboot",
+    suspended_banner: "{names}: crashed Zygote or system_server, off until reboot",
+    diagnostics: "Diagnostics",
+    report_hint: "The report is saved to Downloads only when you tap: status, the KriZygisk log and the previous boot's Zygote and system_server crashes. The exclusion list is not included.",
+    report_button: "Create report",
+    report_saved: "Report saved to Downloads",
+    report_failed: "Could not create the report",
     hiding: "Hiding",
     hiding_kernel: "Kernel",
     hiding_sub_kernel: "The kernel unmounts; KriZygisk does not repeat it",
@@ -349,6 +393,28 @@ const I18N = {
     asb_zy_absent: "جزء Zygisk من ASB غير مثبت",
     asb_hint_absent: "AutoSystemBoost وحدة لتحسين الأداء؛ وKriZygisk هو مزوّد Zygisk لها",
     kernel: "النواة",
+    crash_protection: "الحماية من الأعطال",
+    crash_protection_hint: "تُعطَّل الوحدة التي توقِف Zygote أو system_server حتى إعادة التشغيل",
+    denylist_mode: "تطبيقات DenyList",
+    denylist_mode_0: "تجاهل",
+    denylist_mode_1: "بلا وحدات",
+    denylist_mode_2: "مع الوحدات",
+    denylist_hint_0: "لا يُلغي KriZygisk تحميلها ويحمّل الوحدات",
+    denylist_hint_1: "إلغاء التحميل وعدم تحميل الوحدات",
+    denylist_hint_2: "إلغاء التحميل وتحميل الوحدات",
+    dmesg_log: "السجل إلى dmesg",
+    dmesg_log_hint: "تُنسخ الأحداث المهمة إلى سجل النواة وتبقى بعد العطل",
+    ms_loaded: "محمّلة",
+    ms_dlopen_failed: "فشل التحميل",
+    ms_no_entry: "لا نقطة دخول",
+    ms_rejected: "مرفوضة",
+    ms_suspended: "معطّلة حتى إعادة التشغيل",
+    suspended_banner: "{names}: أوقف Zygote أو system_server، معطّلة حتى إعادة التشغيل",
+    diagnostics: "التشخيص",
+    report_hint: "يُحفَظ التقرير في التنزيلات عند الضغط فقط: الحالة وسجل KriZygisk وأعطال Zygote وsystem_server في التشغيل السابق. لا تُضمَّن قائمة الاستثناء.",
+    report_button: "إنشاء تقرير",
+    report_saved: "حُفِظ التقرير في التنزيلات",
+    report_failed: "تعذّر إنشاء التقرير",
     hiding: "الإخفاء",
     hiding_kernel: "النواة",
     hiding_sub_kernel: "النواة تُلغي التحميل ولا يكرّره KriZygisk",
@@ -500,6 +566,28 @@ const I18N = {
     asb_zy_absent: "未安装 ASB 的 Zygisk 部分",
     asb_hint_absent: "AutoSystemBoost 是调优模块；KriZygisk 是它的 Zygisk 提供者",
     kernel: "内核",
+    crash_protection: "崩溃保护",
+    crash_protection_hint: "导致 Zygote 或 system_server 崩溃的模块会被停用至重启",
+    denylist_mode: "DenyList 应用",
+    denylist_mode_0: "忽略",
+    denylist_mode_1: "不加载模块",
+    denylist_mode_2: "加载模块",
+    denylist_hint_0: "KriZygisk 不卸载挂载，并加载模块",
+    denylist_hint_1: "卸载挂载，不加载模块",
+    denylist_hint_2: "卸载挂载，并加载模块",
+    dmesg_log: "日志写入 dmesg",
+    dmesg_log_hint: "关键事件复制到内核日志，崩溃后仍保留",
+    ms_loaded: "已加载",
+    ms_dlopen_failed: "加载失败",
+    ms_no_entry: "无入口点",
+    ms_rejected: "被拒绝",
+    ms_suspended: "停用至重启",
+    suspended_banner: "{names}：导致 Zygote 或 system_server 崩溃，已停用至重启",
+    diagnostics: "诊断",
+    report_hint: "仅在点按时将报告保存到“下载”：状态、KriZygisk 日志及上次启动的 Zygote 和 system_server 崩溃。不包含排除列表。",
+    report_button: "生成报告",
+    report_saved: "报告已保存到“下载”",
+    report_failed: "无法生成报告",
     hiding: "隐藏",
     hiding_kernel: "内核",
     hiding_sub_kernel: "由内核卸载，KriZygisk 不重复执行",
@@ -747,6 +835,23 @@ document.addEventListener("DOMContentLoaded", () => {
   $("custom-linker").addEventListener("change", (event) => {
     saveToggle(event.target, "custom_linker");
   });
+  $("crash-protection").addEventListener("change", (event) => {
+    saveToggle(event.target, "crash_protection");
+  });
+  $("dmesg-log").addEventListener("change", (event) => {
+    saveToggle(event.target, "dmesg_log");
+  });
+  $("denylist-mode-select").addEventListener("click", async (event) => {
+    const button = event.target.closest("button[data-mode]");
+    if (button && button.dataset.mode !== currentDenylistMode) {
+      const mode = button.dataset.mode;
+      currentDenylistMode = mode;
+      updateDenylistButtons();
+      const result = await queueConfigWrite("denylist_mode", () => mode);
+      showToast(result && result.code === 0 ? "saved" : "save_failed", !(result && result.code === 0));
+    }
+  });
+  $("btn-report").addEventListener("click", createReport);
   $("exclude-unmount").addEventListener("change", (event) => {
     saveToggle(event.target, "exclude_unmount");
   });
@@ -848,9 +953,35 @@ function applyTranslations() {
     button.setAttribute("aria-pressed", String(button.dataset.lang === currentLang));
   });
   updatePltEngineButtons();
+  updateDenylistButtons();
 
   renderOverview();
   renderApps();
+}
+
+let currentDenylistMode = "2";
+function updateDenylistButtons() {
+  document.querySelectorAll("#denylist-mode-select button").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.mode === currentDenylistMode));
+  });
+  $("denylist-mode-hint").textContent = t(`denylist_hint_${currentDenylistMode}`);
+}
+
+// Builds the report archive on request only (diagnostics.sh export) and shows where it went.
+async function createReport() {
+  const exec = getExec();
+  const button = $("btn-report");
+  if (!exec || button.disabled) return;
+  button.disabled = true;
+  try {
+    const result = await exec(`sh ${MODULE_DIR}/diagnostics.sh export`);
+    const path = String(result.stdout || "").trim().split("\n").pop();
+    const good = result.code === 0 && /^\/[A-Za-z0-9_./-]+\.tar\.gz$/.test(path);
+    $("v-report").textContent = good ? path : "";
+    showToast(good ? "report_saved" : "report_failed", !good);
+  } finally {
+    button.disabled = false;
+  }
 }
 
 function updatePltEngineButtons() {
@@ -1107,8 +1238,35 @@ function mergeModules(scanned, reported) {
   return merged;
 }
 
+// modules.status (what each module did where the daemon last asked) and the crash guard's
+// suspensions: module id -> one fixed code. Anything else in the files is ignored.
+const MODULE_STATES = new Set(["loaded", "dlopen_failed", "no_entry", "rejected", "suspended"]);
+function parseModuleStatus(statusText, crashText) {
+  const out = new Map();
+  String(statusText || "").split("\n").forEach((line) => {
+    const m = /^module=([A-Za-z0-9._+@-]{1,128})\|([a-z_]+)$/.exec(line.trim());
+    if (m && MODULE_STATES.has(m[2])) out.set(m[1], m[2]);
+  });
+  String(crashText || "").split("\n").forEach((line) => {
+    const m = /^suspended=([A-Za-z0-9._+@-]{1,128})$/.exec(line.trim());
+    if (m) out.set(m[1], "suspended");
+  });
+  return out;
+}
+
+function moduleStateBadge(state) {
+  if (!state) return "";
+  const cls = state === "loaded" ? "badge-next" : state === "suspended" ? "badge-warn" : "badge-bad";
+  return `<span class="badge ${cls}" data-state="${state}">${escapeHtml(t(`ms_${state}`))}</span>`;
+}
+
 function renderModules(modules) {
   const list = $("module-list");
+  const states = (snapshot && snapshot.moduleStatus) || new Map();
+  const suspended = modules.filter((m) => states.get(m.id) === "suspended").map((m) => m.name);
+  const banner = $("v-suspended");
+  banner.hidden = suspended.length === 0;
+  banner.textContent = suspended.length ? t("suspended_banner", { names: suspended.join(", ") }) : "";
   $("v-modules-count").textContent = String(modules.length);
   if (!modules.length) {
     list.innerHTML = `<p class="empty">${escapeHtml(t("modules_none"))}</p>`;
@@ -1123,6 +1281,8 @@ function renderModules(modules) {
     if (mod.companion) {
       badges.push(`<span class="badge badge-companion">${escapeHtml(t("companion"))}</span>`);
     }
+    const stateBadge = moduleStateBadge(states.get(mod.id));
+    if (stateBadge) badges.push(stateBadge);
     const meta = [];
     if (isNext && mod.target && mod.target !== "zygote") {
       meta.push(`<span>${escapeHtml(t("target"))}: <span class="mono">${escapeHtml(mod.target)}</span></span>`);
@@ -1192,6 +1352,8 @@ function parseSectionOutput(stdout) {
     watch: decodeBase64Utf8(sections.WATCH || ""),
     srp: decodeBase64Utf8(sections.SRP || ""),
     hiding: decodeBase64Utf8(sections.KH || ""),
+    crash: decodeBase64Utf8(sections.CP || ""),
+    moduleStatus: decodeBase64Utf8(sections.MS || ""),
     asb: decodeBase64Utf8(sections.ASB || ""),
   };
 }
@@ -1272,6 +1434,10 @@ function unifiedStatusCommand() {
     `  base64 < ${SRP_STATUS_PATH} 2>/dev/null`,
     '  echo "---KH---"',
     `  base64 < ${KH_STATUS_PATH} 2>/dev/null`,
+    '  echo "---CP---"',
+    `  base64 < ${CONFIG_DIR}/crash_protection.status 2>/dev/null`,
+    '  echo "---MS---"',
+    `  base64 < ${CONFIG_DIR}/modules.status 2>/dev/null`,
     '}',
     'dump_all',
   ].join("\n");
@@ -1336,6 +1502,8 @@ async function refresh(showSuccessToast) {
       watch: parseProp(sections.watch),
       srp: parseProp(sections.srp),
       hiding: parseProp(sections.hiding),
+      crash: sections.crash,
+      moduleStatus: parseModuleStatus(sections.moduleStatus, sections.crash),
     };
     renderOverview();
 
@@ -1345,6 +1513,10 @@ async function refresh(showSuccessToast) {
       const config = parseProp(sections.config);
       $("anonymous-memory").checked = config.anonymous_memory === "1";
       $("custom-linker").checked = config.custom_linker === "1";
+      $("crash-protection").checked = config.crash_protection !== "0";
+      $("dmesg-log").checked = config.dmesg_log === "1";
+      currentDenylistMode = ["0", "1", "2"].includes(config.denylist_mode) ? config.denylist_mode : "2";
+      updateDenylistButtons();
       $("exclude-unmount").checked = config.exclude_unmount !== "0";
       $("safe-resetprop").checked = config.safe_resetprop === "1";
       currentPltEngine = ["yukiplt", "bytehook", "lsplt"].includes(config.plt_engine)

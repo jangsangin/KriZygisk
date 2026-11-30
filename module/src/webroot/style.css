@@ -486,6 +486,17 @@ svg {
 .badge-next { background: var(--good-bg); color: var(--good); }
 .badge-companion,
 .badge-warn { background: var(--warn-bg); color: var(--warn); }
+.badge-bad { background: var(--bad-bg); color: var(--bad); }
+
+.banner {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+.banner-warn { background: var(--warn-bg); color: var(--warn); }
+.banner[hidden] { display: none; }
 
 /* Toggles */
 

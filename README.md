@@ -59,7 +59,7 @@ It keeps everything its base already does: NyaZygisk's ZN API support and trace 
 | 🟢 **Status at a glance** | The module card shows `[🟢 KriZygisk · 🛰️ Monitor ✅ · 🧬 Zygote 64-bit ✅]`. In the WebUI you also see the watcher mode, reload counters and the last error code. |
 | 🧪 **Safe resetprop for OnePlus** | Opt-in, **off by default**. Four allowlisted properties only, a OnePlus device gate and a boot gate. Nothing is ever created or rewritten without need. |
 | 🪝 **PLT hooks for ZN modules** | Each loaded library is its own target, even two libraries inside one APK. A reload after `dlclose` is detected. `*original` is callable as soon as it is handed out. Packed `DT_ANDROID_REL(A)` imports are found. Host tests with ASan/UBSan back every fix. |
-| 🎨 **WebUI** | ASB look: capsule switches, mint-to-cyan accents, glass-like cards. Dark AMOLED, light and **Liquid Glass** themes, drawn edge to edge. Russian by default (English and Chinese selectable), 44 px touch targets, no background refresh. |
+| 🎨 **WebUI** | ASB look: capsule switches, mint-to-cyan accents, glass-like cards. Dark AMOLED, light and **Liquid Glass** themes, drawn edge to edge. three languages: Russian (default), Chinese and Arabic with a mirrored right-to-left layout; 44 px touch targets, no background refresh. |
 | 🤝 **ASB integration** | A documented read-only status interface for AutoSystemBoost, and an ASB tile on KriZygisk's device card: version, state and whether ASB's Zygisk part is installed. |
 | 🛡 **Fail-safe install** | One Zygisk at a time: the installer stops, and changes nothing, when another implementation is enabled. |
 | 📱 **Platforms** | KernelSU (including LKM late-load and emulated soft reboot), APatch, Magisk · `arm64-v8a`, `armeabi-v7a`, `x86_64`, `riscv64` · Android 7.1+ · HyperOS `hyos_spawner`. |
@@ -76,7 +76,7 @@ Everything NyaZygisk does stays. On top of it:
 | 🪝 ZN PLT hooks | keyed by file only | **keyed by the loaded image**; reload-aware; original valid at once; LSPlt `a89012e` |
 | 🧹 After the last unhook | without execmem, LSPlt's GOT copy could stay mapped | **pages restored**, checked by a lifecycle self-test |
 | 🛡 Install | — | **stops** if another Zygisk is enabled, changes nothing |
-| 🎨 WebUI | Chinese/English, follows the system theme | **Russian first**, AMOLED / light / Liquid Glass, ASB style, edge to edge |
+| 🎨 WebUI | Chinese/English, follows the system theme | **Russian, Chinese, Arabic (RTL)**, AMOLED / light / Liquid Glass, ASB style and dock, edge to edge |
 | 🤝 AutoSystemBoost | recognised as NyaZygisk | **recognised as KriZygisk**, status interface, ASB tile in the WebUI |
 | 🪶 Launch logging | per-process logs in release | **debug-only** per-process logs; warnings and errors kept |
 
@@ -117,7 +117,8 @@ The NyaZygisk column of the original comparison applies to KriZygisk as well. A 
 - **Overview.** Monitor, Zygote and daemon state; root, ROM, kernel and ABI; active modules labelled `Zygisk` / `ZN` with their targets and companions.
 - **ASB module.** On the device card: AutoSystemBoost's version and state (enabled, disabled, pending removal or not installed), and whether its Zygisk part is installed or parked. Read only.
 - **Theme.** The switch in the header: dark (AMOLED), light or Liquid Glass. The choice is remembered; until you pick one the page follows the system. Switches, accents and cards follow ASB's style.
-- **Settings.** Anonymous memory, custom linker, PLT hook engine and language. Settings are stored in `/data/system_de/nyazygisk/config.prop` and apply to apps started afterwards.
+- **Navigation.** ASB's floating dock: a capsule above the bottom edge with the active tab in a mint-to-cyan pill.
+- **Settings.** Anonymous memory, custom linker, PLT hook engine and language (Русский, 中文, العربية). Settings are stored in `/data/system_de/nyazygisk/config.prop` and apply to apps started afterwards.
 - **App exclusion.** Search and filter. Apps that share a UID are grouped, and apps that need a restart are marked.
 - **config.prop watcher.** Mode (`inotify` / degraded), watch state, reloads and the last error.
 - **Safe resetprop for OnePlus.** A switch, a preview and a manual apply with confirmation.

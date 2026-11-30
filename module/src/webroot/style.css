@@ -506,7 +506,7 @@ svg {
 }
 
 .setting-row > .segmented {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 .setting-row.stacked {
@@ -708,7 +708,7 @@ html[data-theme="glass"] .toggle-row input:checked ~ .switch::after {
   text-align: right;
   overflow-wrap: anywhere;
   min-width: 0;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 .kv-value[data-tone="good"] { color: var(--good); }
@@ -915,41 +915,83 @@ html[data-theme="glass"] .toggle-row input:checked ~ .switch::after {
   color: var(--warn);
 }
 
-/* Tab bar */
+/* Tab bar: ASB's floating dock - a capsule above the bottom edge in the page material (wash,
+ * thin mint edge, deep shadow), 60 px targets with the icon over the label, and a tonal
+ * mint-to-cyan pill behind the active icon. */
 
 .tabbar {
   position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  left: 12px;
+  right: 12px;
+  bottom: calc(10px + var(--inset-bottom));
   z-index: 10;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  padding: 8px max(16px, calc((100% - 528px) / 2)) calc(12px + var(--inset-bottom));
-  background: var(--panel);
-  border-top: 1px solid var(--line);
+  display: flex;
+  max-width: 416px;
+  margin: 0 auto;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 31px;
+  border: 1px solid rgba(11, 56, 47, 0.18);
+  background: #FFFFFF;
+  box-shadow: 0 10px 28px rgba(20, 50, 42, 0.14);
 }
 
 .tabbar button {
-  height: 56px;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 60px;
+  padding: 6px 4px;
   border: 0;
-  border-radius: 14px;
+  border-radius: 26px;
   background: transparent;
   color: var(--muted);
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 2px;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.2px;
   cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.tab-ico {
+  width: 60px;
+  height: 32px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s ease, box-shadow 0.2s ease, transform 0.18s ease;
+}
+
+.tab-label {
+  max-width: 100%;
+  line-height: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tabbar button:active .tab-ico {
+  transform: scale(0.9);
 }
 
 .tabbar button[aria-current="page"] {
-  background: var(--accent-soft);
   color: var(--accent-text);
+  font-weight: 650;
+}
+
+.tabbar button[aria-current="page"] .tab-ico {
+  background: var(--pill-wash);
+  box-shadow: var(--pill-edge);
+}
+
+.tabbar button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 /* Toast */
@@ -1002,10 +1044,22 @@ html[data-theme="glass"] .toggle-row input:checked ~ .switch::after {
   }
 }
 
-/* AMOLED: the tab bar is true black too (declared after its base rule so it wins). */
+/* AMOLED: the dock is ASB's capsule over true black (declared after its base rule so it wins). */
 html[data-theme="dark"] .tabbar {
-  background: #000000;
+  background: var(--cap-wash), #000000;
+  border-color: var(--cap-edge);
+  box-shadow: var(--cap-shadow);
 }
+
+/* Right to left (Arabic): mirror the switches, the theme thumb and the ASB tile marker;
+ * code-like values keep their own direction. */
+html[dir="rtl"] .switch::after { left: auto; right: 2px; }
+html[dir="rtl"] .toggle-row input:checked ~ .switch::after { transform: translateX(-19px); }
+html[dir="rtl"] .theme-toggle::before { left: auto; right: 4px; }
+html[dir="rtl"][data-theme="light"] .theme-toggle::before { transform: translateX(-34px); }
+html[dir="rtl"][data-theme="glass"] .theme-toggle::before { transform: translateX(-68px); }
+html[dir="rtl"] .tile-asb.is-on { box-shadow: inset -3px 0 0 var(--accent); }
+html[dir="rtl"] .mono { direction: ltr; unicode-bidi: isolate; }
 
 /* Header actions: theme switch + reload */
 
@@ -1108,7 +1162,6 @@ html[data-theme="glass"] {
 }
 
 .segmented button[aria-pressed="true"],
-.tabbar button[aria-current="page"],
 .count {
   background: var(--pill-wash);
   box-shadow: var(--pill-edge);
@@ -1204,7 +1257,8 @@ html[data-theme="glass"] .segmented button[aria-checked="true"] {
 }
 html[data-theme="glass"] .tabbar {
   background: var(--glass-wash), var(--glass-strong);
-  border-top: 1px solid var(--glass-edge);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-shine), var(--glass-shadow);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }

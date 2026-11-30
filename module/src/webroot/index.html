@@ -168,9 +168,8 @@
           <span class="strong" id="lang-label" data-i18n="language">Language</span>
           <div class="segmented" id="lang-select" role="group" aria-labelledby="lang-label">
             <button type="button" data-lang="ru" lang="ru">RU</button>
-            <button type="button" data-lang="en" lang="en">EN</button>
-            <button type="button" data-lang="zh-Hant" lang="zh-Hant">繁中</button>
-            <button type="button" data-lang="zh-Hans" lang="zh-Hans">简中</button>
+            <button type="button" data-lang="zh" lang="zh">中文</button>
+            <button type="button" data-lang="ar" lang="ar" dir="rtl">العربية</button>
           </div>
         </div>
       </section>
@@ -254,12 +253,12 @@
 
   <nav class="tabbar" data-i18n-aria="tabs" aria-label="Tabs">
     <button type="button" data-tab="overview">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>
-      <span data-i18n="tab_overview">Overview</span>
+      <span class="tab-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>
+      <span class="tab-label" data-i18n="tab_overview">Overview</span>
     </button>
     <button type="button" data-tab="apps">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><path d="M14 17.5h7"/></svg>
-      <span><span data-i18n="app_exclude">App exclusion</span> · <span id="v-excluded-count">0</span></span>
+      <span class="tab-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><path d="M14 17.5h7"/></svg></span>
+      <span class="tab-label"><span data-i18n="app_exclude">App exclusion</span> · <span id="v-excluded-count">0</span></span>
     </button>
   </nav>
 

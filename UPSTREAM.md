@@ -55,7 +55,9 @@ upstream authors.
    (it requests KernelSU's `insets.css` and pads by `--window-inset-*` / `env()`), so the
    manager no longer paints a grey strip above it. The WebUI shows watcher and safe-resetprop
    status (refreshed only on open and on manual refresh).
-   - Styled after AutoSystemBoost's WebUI: capsule switches, mint-to-cyan accents, washed cards.
+   - Styled after AutoSystemBoost's WebUI: capsule switches, mint-to-cyan accents, washed cards
+     and ASB's floating navigation dock.
+   - Three languages: Russian (default), Chinese and Arabic, Arabic laid out right to left.
    - The device card shows AutoSystemBoost (version, enabled/disabled/pending removal, and
      whether its Zygisk part is installed or parked), read from its `module.prop` and marker
      files only.

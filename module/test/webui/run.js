@@ -56,11 +56,15 @@ async function open(browser, opt) {
   // ---- static: parity, keys used, no polling, no foreign identity
   {
     const { p } = await open(browser);
-    const r = await p.evaluate(() => ({ ru: Object.keys(I18N.ru), en: Object.keys(I18N.en), zt: Object.keys(I18N['zh-Hant']), zs: Object.keys(I18N['zh-Hans']) }));
+    const r = await p.evaluate(() => ({ langs: Object.keys(I18N), ru: Object.keys(I18N.ru), zh: Object.keys(I18N.zh), ar: Object.keys(I18N.ar),
+      ph: Object.keys(I18N.ru).filter((k) => ['zh', 'ar'].some((l) => (String(I18N.ru[k]).match(/\{[a-z]\}/g) || []).sort().join() !== (String(I18N[l][k]).match(/\{[a-z]\}/g) || []).sort().join())) }));
     const set = (a) => new Set(a);
     const diff = (a, b) => a.filter((k) => !set(b).has(k));
-    ok(!diff(r.en, r.ru).length && !diff(r.ru, r.en).length, 'RU/EN key parity: missing in ru ' + diff(r.en, r.ru) + ' / in en ' + diff(r.ru, r.en));
-    ok(!diff(r.en, r.zt).length && !diff(r.en, r.zs).length, 'zh key parity: ' + diff(r.en, r.zt) + ' ' + diff(r.en, r.zs));
+    ok(r.langs.join() === 'ru,ar,zh' || r.langs.sort().join() === 'ar,ru,zh', 'exactly three languages: ' + r.langs);
+    ok(!diff(r.ru, r.zh).length && !diff(r.zh, r.ru).length, 'RU/ZH key parity: ' + diff(r.ru, r.zh) + ' / ' + diff(r.zh, r.ru));
+    ok(!diff(r.ru, r.ar).length && !diff(r.ar, r.ru).length, 'RU/AR key parity: ' + diff(r.ru, r.ar) + ' / ' + diff(r.ar, r.ru));
+    ok(!r.ph.length, 'placeholders differ between languages: ' + r.ph);
+    ok([...html.matchAll(/data-lang="([a-zA-Z-]+)"/g)].map((m) => m[1]).join() === 'ru,zh,ar', 'language selector RU, 中文, العربية');
     const used = new Set([...html.matchAll(/data-i18n(?:-placeholder|-aria)?="([a-z_]+)"/g)].map((m) => m[1]).concat([...src.matchAll(/\bt\("([a-z_]+)"/g)].map((m) => m[1])));
     ['wm_', 'ws_', 'wr_', 'we_', 'srp_st_', 'srp_k_', 'status_'].forEach(() => {});
     const missing = [...used].filter((k) => !r.ru.includes(k));
@@ -80,19 +84,24 @@ async function open(browser, opt) {
   // ---- language choice
   for (const [name, opt, want] of [
     ['default (en-US system)', { navLang: 'en-US' }, 'ru'], ['ru-RU system', { navLang: 'ru-RU' }, 'ru'], ['ru system', { navLang: 'ru' }, 'ru'],
-    ['zh-CN system', { navLang: 'zh-CN' }, 'zh-Hans'], ['saved en', { storage: { 'krizygisk.lang': 'en' } }, 'en'],
-    ['legacy NyaZygisk choice', { storage: { 'nyazygisk.lang': 'zh-Hant' } }, 'zh-Hant'], ['saved wins over legacy', { storage: { 'krizygisk.lang': 'ru', 'nyazygisk.lang': 'en' } }, 'ru'],
-    ['bogus saved value', { storage: { 'krizygisk.lang': '<x>' }, navLang: 'en-GB' }, 'ru']]) {
+    ['zh-CN system', { navLang: 'zh-CN' }, 'zh'], ['zh-TW system', { navLang: 'zh-TW' }, 'zh'], ['ar-SA system', { navLang: 'ar-SA' }, 'ar'],
+    ['saved en (no longer offered)', { storage: { 'krizygisk.lang': 'en' }, navLang: 'en-US' }, 'ru'],
+    ['saved zh-Hans (earlier build)', { storage: { 'krizygisk.lang': 'zh-Hans' } }, 'zh'],
+    ['legacy NyaZygisk choice', { storage: { 'nyazygisk.lang': 'zh-Hant' } }, 'zh'], ['saved wins over legacy', { storage: { 'krizygisk.lang': 'ar', 'nyazygisk.lang': 'en' } }, 'ar'],
+    ['bogus saved value', { storage: { 'krizygisk.lang': '__proto__' }, navLang: 'en-GB' }, 'ru']]) {
     const { p, ctx } = await open(browser, opt);
-    const r = await p.evaluate(() => ({ lang: document.documentElement.lang, cur: currentLang, pressed: document.querySelector('#lang-select [aria-pressed="true"]').dataset.lang }));
-    ok(r.lang === want && r.cur === want && r.pressed === want, `language ${name}: ${JSON.stringify(r)}`);
+    const r = await p.evaluate(() => ({ lang: document.documentElement.lang, dir: document.documentElement.dir, cur: currentLang, pressed: document.querySelector('#lang-select [aria-pressed="true"]').dataset.lang }));
+    ok(r.lang === want && r.cur === want && r.pressed === want && r.dir === (want === 'ar' ? 'rtl' : 'ltr'), `language ${name}: ${JSON.stringify(r)}`);
     await ctx.close();
   }
   {
     const { p, ctx } = await open(browser);
-    await p.click('#lang-select [data-lang="en"]');
-    const r = await p.evaluate(() => ({ lang: document.documentElement.lang, saved: localStorage.getItem('krizygisk.lang'), hero: document.getElementById('hero-title').textContent }));
-    ok(r.lang === 'en' && r.saved === 'en' && r.hero === 'All systems working', 'switch to EN updates lang, storage and text ' + JSON.stringify(r));
+    await p.click('#lang-select [data-lang="ar"]');
+    let r = await p.evaluate(() => ({ lang: document.documentElement.lang, dir: document.documentElement.dir, saved: localStorage.getItem('krizygisk.lang'), hero: document.getElementById('hero-title').textContent, kernelDir: getComputedStyle(document.getElementById('v-kernel')).direction }));
+    ok(r.lang === 'ar' && r.dir === 'rtl' && r.saved === 'ar' && r.hero === 'كل شيء يعمل' && r.kernelDir === 'ltr', 'switch to AR: rtl, storage, text, code values ltr ' + JSON.stringify(r));
+    await p.click('#lang-select [data-lang="zh"]');
+    r = await p.evaluate(() => ({ dir: document.documentElement.dir, hero: document.getElementById('hero-title').textContent }));
+    ok(r.dir === 'ltr' && r.hero === '运行正常', 'switch to ZH: back to ltr ' + JSON.stringify(r));
     await ctx.close();
   }
 
@@ -123,7 +132,7 @@ async function open(browser, opt) {
 
   // ---- layout matrix
   let cases = 0;
-  for (const scheme of ['dark', 'light']) for (const lang of ['ru', 'en']) for (const width of [320, 360, 390, 412, 560]) for (const fs of [1, 1.3]) {
+  for (const scheme of ['dark', 'light']) for (const lang of ['ru', 'ar']) for (const width of [320, 360, 390, 412, 560]) for (const fs of [1, 1.3]) {
     if (scheme === 'light' && (fs !== 1 || width === 390)) continue;
     const { p, ctx, errs } = await open(browser, { scheme, width, height: 800, storage: { 'krizygisk.lang': lang }, wait: 400 });
     cases++;
@@ -218,9 +227,9 @@ async function open(browser, opt) {
     // Edge to edge: insets from the manager move the content clear of the system bars.
     const pad = await p.evaluate(() => {
       const s = document.createElement('style'); s.textContent = ':root{--window-inset-top:40px;--window-inset-bottom:24px}'; document.head.appendChild(s);
-      return { main: getComputedStyle(document.querySelector('main')).paddingTop, tab: getComputedStyle(document.querySelector('.tabbar')).paddingBottom, htmlBg: getComputedStyle(document.documentElement).backgroundImage };
+      return { main: getComputedStyle(document.querySelector('main')).paddingTop, tab: getComputedStyle(document.querySelector('.tabbar')).bottom, htmlBg: getComputedStyle(document.documentElement).backgroundImage };
     });
-    ok(pad.main === '56px' && pad.tab === '36px', 'insets applied top/bottom ' + JSON.stringify(pad));
+    ok(pad.main === '56px' && pad.tab === '34px', 'insets applied top/bottom ' + JSON.stringify(pad));
     ok(/mui\.kernelsu\.org\/internal\/insets\.css/.test(html) && html.indexOf('insets.css') < html.indexOf('<link rel="stylesheet" href="style.css">'), 'insets stylesheet requested before style.css');
     await ctx.close();
     for (const w of [320, 360, 412]) {
@@ -260,6 +269,13 @@ async function open(browser, opt) {
         return res;
       });
       ok(r.w === '46px' && r.h === '27px' && r.radius === '14px' && /linear-gradient/.test(r.onBg) && r.knob !== 'none', `ASB-style switch ${scheme} ` + JSON.stringify(r));
+      const d = await c.p.evaluate(() => {
+        const bar = getComputedStyle(document.querySelector('.tabbar'));
+        const act = document.querySelector('.tabbar [aria-current="page"] .tab-ico'), idle = document.querySelector('.tabbar button:not([aria-current="page"]) .tab-ico');
+        const b = document.querySelector('.tabbar').getBoundingClientRect();
+        return { radius: bar.borderRadius, pos: bar.position, floating: innerHeight - b.bottom >= 9.5 && b.left >= 11.5, active: getComputedStyle(act).backgroundImage, idle: getComputedStyle(idle).backgroundImage, h: document.querySelector('.tabbar button').getBoundingClientRect().height };
+      });
+      ok(d.radius === '31px' && d.pos === 'fixed' && d.floating && /linear-gradient/.test(d.active) && d.idle === 'none' && d.h >= 60, `ASB-style dock ${scheme} ` + JSON.stringify(d));
       await c.ctx.close();
     }
   }

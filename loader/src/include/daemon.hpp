@@ -1,18 +1,21 @@
+// C++ view of the zygiskd client. The protocol lives in C (zkd_daemon.h, common/daemon.c);
+// these inline wrappers keep the C++ callers' types (std::string, std::vector, UniqueFd).
 #pragma once
 
 #include <unistd.h>
 
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
+
+#include "zkd_daemon.h"
 
 #if defined(__LP64__)
 #define LP_SELECT(lp32, lp64) lp64
 #else
 #define LP_SELECT(lp32, lp64) lp32
 #endif
-
-constexpr auto kCPSocketName = "/" LP_SELECT("cp32", "cp64") ".sock";
 
 class UniqueFd {
     using Fd = int;
@@ -54,7 +57,7 @@ struct Module {
     std::string name;
     UniqueFd memfd;
 
-    inline explicit Module(std::string name, int memfd) : name(name), memfd(memfd) {}
+    inline explicit Module(std::string name, int memfd) : name(std::move(name)), memfd(memfd) {}
 };
 
 struct ZnPlanEntry {
@@ -67,67 +70,77 @@ struct ZnPlanEntry {
         : lib_path(std::move(path)), companion(comp), lib_fd(fd) {}
 };
 
-enum class SocketAction {
-    PingHeartbeat,
-    GetProcessFlags,
-    CacheMountNamespace,
-    UpdateMountNamespace,
-    ReadModules,
-    RequestCompanionSocket,
-    GetModuleDir,
-    ZygoteRestart,
-    SystemServerStarted,
-    GetSharedMemoryFd,
-    RequestZnCompanionSocket,
-    GetZnPlan,
-    ReportZnModule,
-    RefreshModules,
-    RegisterZnCompanionBroker,
-};
+enum class MountNamespace { Clean = ZKD_NS_CLEAN, Root = ZKD_NS_ROOT };
 
-enum class MountNamespace { Clean, Root };
+inline void Init(const char* path) { zkd_init(path); }
 
-void Init(const char* path);
+inline std::string GetTmpPath() { return zkd_tmp_path(); }
 
-std::string GetTmpPath();
+inline int Connect(uint8_t retry) { return zkd_connect(retry); }
 
-int Connect(uint8_t retry);
+inline bool PingHeartbeat() { return zkd_ping_heartbeat(); }
 
-bool PingHeartbeat();
+inline std::vector<Module> ReadModules() {
+    zkd_module* raw = nullptr;
+    size_t n = zkd_read_modules(&raw);
+    std::vector<Module> modules;
+    modules.reserve(n);
+    for (size_t i = 0; i < n; i++) modules.emplace_back(raw[i].name, raw[i].memfd);
+    zkd_free_modules(raw, n, false);  // the descriptors now belong to `modules`
+    return modules;
+}
 
-std::vector<Module> ReadModules();
+inline uint32_t GetProcessFlags(uid_t uid) { return zkd_get_process_flags(uid); }
 
-uint32_t GetProcessFlags(uid_t uid);
+inline void CacheMountNamespace(pid_t pid) { zkd_cache_mount_namespace(pid); }
 
-void CacheMountNamespace(pid_t pid);
+inline int UpdateMountNamespace(MountNamespace type) {
+    return zkd_update_mount_namespace(static_cast<zkd_mount_namespace>(type));
+}
 
-int UpdateMountNamespace(MountNamespace type);
+inline int ConnectCompanion(size_t index) { return zkd_connect_companion(index); }
 
-int ConnectCompanion(size_t index);
+inline int ConnectZnCompanion(const std::string& lib_path) {
+    return zkd_connect_zn_companion(lib_path.data(), lib_path.size());
+}
 
-int ConnectZnCompanion(const std::string& lib_path);
+inline bool RegisterZnCompanionBroker(const std::string& lib_path, int broker_fd) {
+    return zkd_register_zn_companion_broker(lib_path.data(), lib_path.size(), broker_fd);
+}
 
-bool RegisterZnCompanionBroker(const std::string& lib_path, int broker_fd);
+inline int ConnectZnCompanionViaBroker(int broker_fd) {
+    return zkd_connect_zn_companion_via_broker(broker_fd);
+}
 
-int ConnectZnCompanionViaBroker(int broker_fd);
-
-std::vector<ZnPlanEntry> GetZnPlan(const std::string& process_name, const std::string& process_path,
-                                   uint8_t retry = 1);
+inline std::vector<ZnPlanEntry> GetZnPlan(const std::string& process_name,
+                                          const std::string& process_path, uint8_t retry = 1) {
+    zkd_zn_plan_entry* raw = nullptr;
+    size_t n = zkd_get_zn_plan(process_name.data(), process_name.size(), process_path.data(),
+                               process_path.size(), retry, &raw);
+    std::vector<ZnPlanEntry> entries;
+    entries.reserve(n);
+    for (size_t i = 0; i < n; i++)
+        entries.emplace_back(raw[i].lib_path, raw[i].companion, raw[i].lib_fd);
+    zkd_free_zn_plan(raw, n, false);  // the descriptors now belong to `entries`
+    return entries;
+}
 
 // Tells the daemon whether a ZN module's onModuleLoaded ran in this process.
-void ReportZnModule(const std::string& lib_path, bool injected);
+inline void ReportZnModule(const std::string& lib_path, bool injected) {
+    zkd_report_zn_module(lib_path.data(), lib_path.size(), injected);
+}
 
-int GetModuleDir(size_t index);
+inline int GetModuleDir(size_t index) { return zkd_get_module_dir(index); }
 
-void ZygoteRestart();
+inline void ZygoteRestart() { zkd_zygote_restart(); }
 
-void SystemServerStarted();
+inline void SystemServerStarted() { zkd_system_server_started(); }
 
-int GetSharedMemoryFd();
+inline int GetSharedMemoryFd() { return zkd_get_shared_memory_fd(); }
 
-void UnmapSharedMemory();
+inline void UnmapSharedMemory() { zkd_unmap_shared_memory(); }
 
 /// Asks the daemon to rebuild its module snapshot from disk, and waits for the result.
 /// Synchronous on purpose: the rearm path must not inject against a stale snapshot.
-bool RefreshModules();
+inline bool RefreshModules() { return zkd_refresh_modules(); }
 }  // namespace zygiskd

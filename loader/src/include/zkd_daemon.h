@@ -1,0 +1,105 @@
+// Client side of the zygiskd protocol (C API). daemon.hpp wraps it for C++ callers.
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <sys/types.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#if defined(__LP64__)
+#define ZKD_CP_SOCKET_NAME "/cp64.sock"
+#else
+#define ZKD_CP_SOCKET_NAME "/cp32.sock"
+#endif
+
+/// Request codes; the order is the daemon's `DaemonSocketAction`.
+enum zkd_action {
+    ZKD_PING_HEARTBEAT,
+    ZKD_GET_PROCESS_FLAGS,
+    ZKD_CACHE_MOUNT_NAMESPACE,
+    ZKD_UPDATE_MOUNT_NAMESPACE,
+    ZKD_READ_MODULES,
+    ZKD_REQUEST_COMPANION_SOCKET,
+    ZKD_GET_MODULE_DIR,
+    ZKD_ZYGOTE_RESTART,
+    ZKD_SYSTEM_SERVER_STARTED,
+    ZKD_GET_SHARED_MEMORY_FD,
+    ZKD_REQUEST_ZN_COMPANION_SOCKET,
+    ZKD_GET_ZN_PLAN,
+    ZKD_REPORT_ZN_MODULE,
+    ZKD_REFRESH_MODULES,
+    ZKD_REGISTER_ZN_COMPANION_BROKER,
+};
+
+enum zkd_mount_namespace { ZKD_NS_CLEAN, ZKD_NS_ROOT };
+
+/// A Zygisk module: its name and a memfd with the library. `name` is malloc'd.
+struct zkd_module {
+    char *name;
+    int memfd;
+};
+
+/// A ZN module planned for this process. `lib_path` is malloc'd.
+struct zkd_zn_plan_entry {
+    char *lib_path;
+    bool companion;
+    int lib_fd;
+};
+
+/// Sets the daemon's work directory (copied).
+void zkd_init(const char *path);
+
+/// The work directory set by zkd_init ("" before it).
+const char *zkd_tmp_path(void);
+
+/// Connects to the daemon's socket, trying `retry` times one second apart. Returns a CLOEXEC
+/// socket with 3 s I/O timeouts, or -1.
+int zkd_connect(uint8_t retry);
+
+bool zkd_ping_heartbeat(void);
+
+/// Process flags for `uid`: from the daemon's shared-memory cache when it holds a consistent
+/// entry, otherwise asked over the socket. 0 on failure.
+uint32_t zkd_get_process_flags(uid_t uid);
+
+void zkd_cache_mount_namespace(pid_t pid);
+
+/// A descriptor of the cached namespace, or -1.
+int zkd_update_mount_namespace(enum zkd_mount_namespace type);
+
+/// Reads the module list into a malloc'd array (`*out`, NULL when empty). Returns the count.
+/// Stops at the first module whose descriptor does not arrive. Free with zkd_free_modules.
+size_t zkd_read_modules(struct zkd_module **out);
+void zkd_free_modules(struct zkd_module *mods, size_t count, bool close_fds);
+
+int zkd_connect_companion(size_t index);
+int zkd_connect_zn_companion(const char *lib_path, size_t len);
+bool zkd_register_zn_companion_broker(const char *lib_path, size_t len, int broker_fd);
+int zkd_connect_zn_companion_via_broker(int broker_fd);
+
+/// Reads this process's ZN plan into a malloc'd array (`*out`, NULL when empty). Entries whose
+/// descriptor does not arrive are skipped. Free with zkd_free_zn_plan.
+size_t zkd_get_zn_plan(const char *process_name, size_t name_len, const char *process_path,
+                       size_t path_len, uint8_t retry, struct zkd_zn_plan_entry **out);
+void zkd_free_zn_plan(struct zkd_zn_plan_entry *plan, size_t count, bool close_fds);
+
+/// Tells the daemon whether a ZN module's onModuleLoaded ran in this process; waits for the ack.
+void zkd_report_zn_module(const char *lib_path, size_t len, bool injected);
+
+int zkd_get_module_dir(size_t index);
+void zkd_zygote_restart(void);
+void zkd_system_server_started(void);
+int zkd_get_shared_memory_fd(void);
+void zkd_unmap_shared_memory(void);
+
+/// Asks the daemon to rebuild its module snapshot from disk, and waits for the result.
+/// Synchronous on purpose: the rearm path must not inject against a stale snapshot.
+bool zkd_refresh_modules(void);
+
+#ifdef __cplusplus
+}
+#endif

@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Differential host test for loader/src/common (socket I/O, the zygiskd client, the line
+# reader, misc helpers): builds the same scenarios against the current C sources and against
+# the C++ sources of a reference revision (BASE, default 36da78a, the last C++ version), runs
+# both, and requires byte-identical transcripts. The C build also runs under ASan + UBSan.
+#
+#   run.sh            BASE=<git rev> run.sh            KEEP=1 run.sh (keep the build dir)
+#
+# Needs: clang, clang++, git (the reference sources come from `git archive`).
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+SRC="$(cd "$HERE/../../src" && pwd)"
+ROOT="$(git -C "$HERE" rev-parse --show-toplevel)"
+BASE="${BASE:-36da78a}"
+OUT="$(mktemp -d "${TMPDIR:-/tmp}/kz_common_host.XXXXXX")"
+CC="${CC:-clang}"
+CXX="${CXX:-clang++}"
+[ -n "${KEEP:-}" ] || trap 'rm -rf "$OUT"' EXIT
+
+FLAGS=(-g -O1 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -DNDEBUG -pthread)
+
+# ---- reference (C++) ------------------------------------------------------------------------
+mkdir -p "$OUT/old"
+git -C "$ROOT" archive "$BASE" loader/src/common loader/src/include | tar -x -C "$OUT/old"
+ln -s "$SRC/external" "$OUT/old/loader/src/external"
+# Bionic headers pull these in transitively; glibc's do not.
+OI=(-I"$OUT/old/loader/src/include" -I"$HERE/shim" -include cstring -include cstdint -include memory)
+for f in socket_utils daemon files misc; do
+    "$CXX" "${FLAGS[@]}" -std=c++20 -w "${OI[@]}" -c "$OUT/old/loader/src/common/$f.cpp" -o "$OUT/old/$f.o"
+done
+"$CXX" "${FLAGS[@]}" -std=c++20 -DOLD_IMPL "${OI[@]}" "$HERE/test_main.cpp" "$OUT"/old/*.o -o "$OUT/t_old"
+
+# ---- current (C) ----------------------------------------------------------------------------
+NI=(-I"$SRC/include" -I"$HERE/shim")
+build_new() { # out-name extra-flags...
+    local name=$1
+    shift
+    local objs=()
+    for f in socket_utils daemon files misc; do
+        "$CC" "${FLAGS[@]}" "$@" -std=gnu18 -Werror "${NI[@]}" -c "$SRC/common/$f.c" -o "$OUT/$name.$f.o"
+        objs+=("$OUT/$name.$f.o")
+    done
+    "$CXX" "${FLAGS[@]}" "$@" -std=c++20 "${NI[@]}" "$HERE/test_main.cpp" "${objs[@]}" -o "$OUT/$name"
+}
+build_new t_new
+build_new t_asan -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
+
+# ---- run ------------------------------------------------------------------------------------
+# The fake daemon's socket path must fit sun_path (108 bytes), so the work dirs live under a
+# short directory. All three runs use the same path, so the transcripts can be compared.
+SOCK="$(mktemp -d /tmp/kzc.XXXXXX)"
+[ -n "${KEEP:-}" ] || trap 'rm -rf "$OUT" "$SOCK"' EXIT
+run() { rm -rf "$SOCK/w" && mkdir "$SOCK/w" && "$@" "$SOCK/w"; }
+run "$OUT/t_old" > "$OUT/old.txt"
+run "$OUT/t_new" > "$OUT/new.txt"
+ASAN_OPTIONS=detect_leaks=1 run "$OUT/t_asan" > "$OUT/asan.txt"
+
+fail=0
+scenarios=$(grep -c '^== ' "$OUT/new.txt")
+if ! diff -u "$OUT/old.txt" "$OUT/new.txt" > "$OUT/diff.txt"; then
+    echo "FAIL: C transcript differs from the C++ reference ($BASE):"
+    cat "$OUT/diff.txt"
+    fail=1
+fi
+if ! diff -q "$OUT/new.txt" "$OUT/asan.txt" > /dev/null; then
+    echo "FAIL: ASan/UBSan build behaves differently:"
+    diff -u "$OUT/new.txt" "$OUT/asan.txt" || true
+    fail=1
+fi
+if grep -q 'CHILD FAILED' "$OUT/new.txt" "$OUT/asan.txt"; then
+    echo "FAIL: a scenario crashed"
+    grep -B3 'CHILD FAILED' "$OUT/new.txt" "$OUT/asan.txt"
+    fail=1
+fi
+if grep 'leaked fds:' "$OUT/new.txt" | grep -vq 'leaked fds: 0$'; then
+    echo "FAIL: descriptor leak"
+    grep -B4 'leaked fds: [^0]' "$OUT/new.txt"
+    fail=1
+fi
+[ "$fail" -eq 0 ] && echo "common_host: $scenarios scenarios, C == C++ ($BASE), ASan/UBSan clean"
+exit "$fail"

@@ -110,6 +110,16 @@ upstream authors.
    `kernel_hiding=auto|on|off` in `config.prop`; status in `kernel_hiding.status`; WebUI tile.
    Host tests: `zygiskd/hosttest/src/kernel_hiding_tests.rs`.
 
+12. **C port, stage 1: `loader/src/common` (`*.c`).** The daemon client, socket and descriptor
+   I/O, the line reader, `kernel_keeps_ptrace_message`, `DlopenMem` and the `__cxa_demangle` stub
+   are C (C API in `zkd_daemon.h`, `zkd_socket.h`, `zkd_misc.h`). `daemon.hpp`, `files.hpp`,
+   `dl.hpp` and `misc.hpp` are thin inline C++ wrappers, so the injector and the ptracer are
+   unchanged for now; they move to C in later stages. The unused `parse_int` and the internal-only
+   `socket_utils.hpp` are gone. `loader/test/common_host/run.sh` runs 73 scenarios against a fake
+   daemon (every request byte, passed descriptor, timeout and log line) with the C sources and with
+   the C++ sources of `36da78a`, and requires identical transcripts; the C build also runs under
+   ASan + UBSan.
+
 ## Credits
 
 NeoZygisk — JingMatrix and contributors. NyaZygisk — NkBe and contributors. KriZygisk adds the

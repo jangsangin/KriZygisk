@@ -2,4 +2,7 @@
 
 #include <dlfcn.h>
 
-void *DlopenMem(int memfd, int flags, const char* name = nullptr);
+#include "zkd_misc.h"
+
+// C++ callers may leave out the display name.
+inline void *DlopenMem(int memfd, int flags) { return DlopenMem(memfd, flags, nullptr); }

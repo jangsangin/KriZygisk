@@ -13,9 +13,15 @@ fun String.execute(currentWorkingDir: File = file("./")): String =
 val gitCommitCount = "git rev-list HEAD --count".execute().toInt()
 val gitCommitHash = "git rev-parse --verify --short HEAD".execute()
 
+// KriZygisk keeps the Zygisk family's shared module id `zygisksu` on purpose: Zygisk Next,
+// NeoZygisk and NyaZygisk all install under it, other modules and tools look for it, and one
+// id means installing KriZygisk replaces an existing family member instead of running next to
+// it (two Zygisk implementations at once). Name, version, artifacts and update channel are
+// KriZygisk's own. See UPSTREAM.md.
 val moduleId by extra("zygisksu")
-val moduleName by extra("NyaZygisk")
-val verName by extra("v2.6")
+val moduleName by extra("KriZygisk")
+// Upstream base v2.6 (NyaZygisk) plus the KriZygisk fork revision; not an upstream release.
+val verName by extra("v2.6-kri.1")
 val verCode by extra(gitCommitCount)
 val commitHash by extra(gitCommitHash)
 val minAPatchVersion by extra(10762)
@@ -23,8 +29,11 @@ val minKsuVersion by extra(10940)
 val minKsudVersion by extra(11425)
 val maxKsuVersion by extra(50000)
 val minMagiskVersion by extra(26402)
+// Inherited storage/protocol namespace, not branding: the daemon, the injector, the monitor,
+// the WebUI and existing config.prop files all use this path. Kept as is for this release.
 val workDirectory by extra("/data/system_de/nyazygisk")
-val updateJson by extra("https://www.nkbe.top/nyazygisk/zygisk.json")
+// No update channel: KriZygisk has no published update JSON yet, and the upstream one would
+// offer NyaZygisk builds. module.prop therefore carries no updateJson line.
 
 val androidMinSdkVersion by extra(25)
 val androidTargetSdkVersion by extra(37)

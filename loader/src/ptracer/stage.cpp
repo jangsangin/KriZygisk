@@ -448,7 +448,7 @@ int stage_post_mount() {
         return EXIT_SUCCESS;
     }
 
-    LOGI("post-mount: system already running, arming NyaZygisk");
+    LOGI("post-mount: system already running, arming KriZygisk");
 
     RearmResult result = RearmResult::Failed;
     if (!send_rearm_command(result, /*quiet=*/true)) {
@@ -498,13 +498,13 @@ int stage_hotinstall(const std::string &moddir) {
     printf("- Starting the new monitor\n");
     fflush(stdout);
     if (!bootstrap_monitor(moddir)) {
-        printf("! Failed to start the new monitor, NyaZygisk will start on the next boot\n");
+        printf("! Failed to start the new monitor, KriZygisk will start on the next boot\n");
         return EXIT_FAILURE;
     }
 
     RearmResult result = RearmResult::Failed;
     if (!send_rearm_command(result, /*quiet=*/true) || result == RearmResult::Failed) {
-        printf("! The new monitor did not answer, NyaZygisk will start on the next boot\n");
+        printf("! The new monitor did not answer, KriZygisk will start on the next boot\n");
         return EXIT_FAILURE;
     }
 
@@ -513,7 +513,7 @@ int stage_hotinstall(const std::string &moddir) {
 }
 
 int stage_late_load(const std::string &moddir) {
-    LOGI("late-load: bootstrapping NyaZygisk on a running system");
+    LOGI("late-load: bootstrapping KriZygisk on a running system");
     if (!bootstrap_monitor(moddir)) return EXIT_FAILURE;
 
     int rc = stage_post_mount();
@@ -570,7 +570,7 @@ int handle_status() {
     const std::string prop_path = zygiskd::GetTmpPath() + "/module.prop";
     auto file = std::unique_ptr<FILE, decltype(&fclose)>(fopen(prop_path.c_str(), "re"), &fclose);
     if (!file) {
-        printf("NyaZygisk: not running (missing %s)\n", prop_path.c_str());
+        printf("KriZygisk: not running (missing %s)\n", prop_path.c_str());
         return EXIT_FAILURE;
     }
 

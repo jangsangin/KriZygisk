@@ -73,7 +73,9 @@
 //! - `version`: Prints the daemon version.
 //! - `root`: Detects and prints the current root implementation.
 
+mod cache_guard;
 mod companion;
+mod config_watch;
 mod constants;
 mod dl;
 mod exclude;
@@ -124,7 +126,7 @@ fn start() {
             }
         }
         Some("version") => {
-            println!("NyaZygisk daemon {}", ZKSU_VERSION);
+            println!("KriZygisk daemon {}", ZKSU_VERSION);
         }
         Some("root") => {
             root_impl::setup();

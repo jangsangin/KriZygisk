@@ -10,7 +10,8 @@
 //!   and managing companion processes.
 
 use crate::constants::{self, DaemonSocketAction, ProcessFlags, ZKSU_VERSION};
-use crate::exclude;
+use crate::config_watch::{self, WatchStatus};
+use crate::{cache_guard, exclude};
 use crate::mount::{MountNamespace, MountNamespaceManager};
 use crate::utils::{self, UnixStreamExt};
 use crate::{lp_select, root_impl};
@@ -29,7 +30,7 @@ use std::{
     path::{Path, PathBuf},
     process::{Child, Command},
     sync::{
-        atomic::{fence, Ordering},
+        atomic::{fence, AtomicBool, Ordering},
         mpsc, Arc, Mutex, OnceLock, RwLock,
     },
     thread,
@@ -159,7 +160,7 @@ impl Drop for SharedShm {
 
 /// The main function for the zygiskd daemon.
 pub fn main(tmp_path: Option<&str>, self_exe: PathBuf) -> Result<()> {
-    info!("Welcome to NyaZygisk ({}) !", ZKSU_VERSION);
+    info!("Welcome to KriZygisk ({}) !", ZKSU_VERSION);
 
     initialize_globals(tmp_path, self_exe)?;
     // Lenient at startup where a refresh is strict: the daemon serves the heartbeat, the
@@ -183,7 +184,7 @@ pub fn main(tmp_path: Option<&str>, self_exe: PathBuf) -> Result<()> {
         pending_companions: Mutex::new(Vec::new()),
     });
     let listener = create_daemon_socket()?;
-    spawn_config_watcher();
+    let watcher = spawn_config_watcher();
 
     // Bounded worker pool so a stalled client can never block accept() and bursts
     // never exhaust thread limits or panic on thread::spawn.
@@ -227,6 +228,14 @@ pub fn main(tmp_path: Option<&str>, self_exe: PathBuf) -> Result<()> {
         }
     }
 
+    // `incoming()` does not end on its own: in practice the daemon leaves by process death,
+    // and this is reached only if that ever changes. The watcher is then woken from its
+    // blocking poll and joined, bounded.
+    if let Some(w) = watcher {
+        if !w.stop_and_join(Duration::from_secs(2)) {
+            warn!("config watcher did not stop in time");
+        }
+    }
     Ok(())
 }
 
@@ -704,6 +713,9 @@ fn handle_get_process_flags(stream: &mut UnixStream) -> Result<()> {
     }
 
     let mut flags = ProcessFlags::empty();
+    // The exclusion generation this answer is computed from; the cache store below is
+    // skipped if a reload published a newer one in the meantime (see cache_guard.rs).
+    let mut excl_generation = exclude::generation();
 
     if root_impl::uid_is_manager(uid) {
         flags |= ProcessFlags::PROCESS_IS_MANAGER;
@@ -714,10 +726,22 @@ fn handle_get_process_flags(stream: &mut UnixStream) -> Result<()> {
         if root_impl::uid_should_umount(uid) {
             flags |= ProcessFlags::PROCESS_ON_DENYLIST;
         }
-        if let Some(unmount) = u32::try_from(uid).ok().and_then(exclude::lookup) {
-            flags |= ProcessFlags::PROCESS_EXCLUDED;
-            if unmount {
-                flags |= ProcessFlags::PROCESS_ON_DENYLIST;
+        if let Ok(app_uid) = u32::try_from(uid) {
+            let lk = exclude::lookup(app_uid);
+            excl_generation = lk.generation;
+            if lk.result.changed() {
+                // The lookup itself published a new list (lazy path, or the per-request read
+                // while the watcher is down): cached answers of other uids are stale now.
+                invalidate_process_flag_cache();
+            }
+            if lk.result.changed() || matches!(lk.result, exclude::Reconcile::Error(_)) {
+                write_watcher_status(false);
+            }
+            if let Some(unmount) = lk.unmount {
+                flags |= ProcessFlags::PROCESS_EXCLUDED;
+                if unmount {
+                    flags |= ProcessFlags::PROCESS_ON_DENYLIST;
+                }
             }
         }
     }
@@ -732,7 +756,7 @@ fn handle_get_process_flags(stream: &mut UnixStream) -> Result<()> {
     trace!("Flags for UID {}: {:?}", uid, flags);
     stream.write_u32(flags.bits())?;
     if uid >= 0 {
-        cache_process_flags(uid as u32, flags.bits());
+        cache_process_flags(uid as u32, flags.bits(), excl_generation);
     }
     Ok(())
 }
@@ -1501,49 +1525,123 @@ fn initialize_shared_memory() -> Result<()> {
 }
 
 /// Drops every cached entry so the next `GetProcessFlags` of each uid reaches the daemon.
+/// Runs after a new exclusion generation is published (see cache_guard.rs).
 fn invalidate_process_flag_cache() {
     if let Some(shm) = SHARED_MEMORY.get() {
-        let _guard = shm.write_lock.lock().unwrap();
-        let layout = shm.layout();
-        let base_version = layout.version.load(Ordering::Relaxed);
-        layout
-            .version
-            .store(base_version.wrapping_add(1), Ordering::Relaxed);
-        fence(Ordering::Release);
+        cache_guard::invalidate(&shm.write_lock, |_| {
+            let layout = shm.layout();
+            let base_version = layout.version.load(Ordering::Relaxed);
+            layout
+                .version
+                .store(base_version.wrapping_add(1), Ordering::Relaxed);
+            fence(Ordering::Release);
 
-        for entry in layout.entries.iter() {
-            entry.uid.store(u32::MAX, Ordering::Relaxed);
-            entry.flags.store(0, Ordering::Relaxed);
-        }
+            for entry in layout.entries.iter() {
+                entry.uid.store(u32::MAX, Ordering::Relaxed);
+                entry.flags.store(0, Ordering::Relaxed);
+            }
 
-        layout
-            .version
-            .store(base_version.wrapping_add(2), Ordering::Release);
+            layout
+                .version
+                .store(base_version.wrapping_add(2), Ordering::Release);
+        });
     }
 }
 
-/// Flushes the flag cache whenever the WebUI rewrites `config.prop`; otherwise a cached
-/// answer would keep serving the old exclusion list until the daemon restarts.
-fn spawn_config_watcher() {
-    thread::spawn(|| {
-        let mut last = exclude::config_mtime();
-        loop {
-            thread::sleep(std::time::Duration::from_secs(1));
-            let current = exclude::config_mtime();
-            if current != last {
-                last = current;
-                // Re-read first so a miss right after the flush sees the new list.
-                exclude::refresh();
-                invalidate_process_flag_cache();
-                debug!("config.prop changed, process flag cache flushed");
-            }
+/// Whether answers may go into the shared cache: only while the config watcher runs, since
+/// zygote reads the cache without asking the daemon and nothing else would clear it.
+static CACHE_ALLOWED: AtomicBool = AtomicBool::new(false);
+static WATCH_STATUS: OnceLock<Arc<WatchStatus>> = OnceLock::new();
+static STATUS_WRITE: Mutex<Option<String>> = Mutex::new(None);
+
+/// Writes the watcher status snapshot (`watcher.status` next to `config.prop`) atomically.
+/// Counts and fixed codes only. `always` = an event batch or a mode change; otherwise
+/// (a lookup) only when the result, the error or the generation differ from the last write.
+/// A failure to write is logged and otherwise ignored.
+fn write_watcher_status(always: bool) {
+    let Some(status) = WATCH_STATUS.get() else {
+        return;
+    };
+    let store = exclude::store();
+    let stats = store.stats();
+    let generation = store.generation();
+    let key = format!(
+        "{}/{}/{:?}/{:?}/{}",
+        status.mode().code(),
+        status.watch_state().code(),
+        stats.last_result,
+        stats.last_error,
+        generation
+    );
+    let mut last = STATUS_WRITE.lock().unwrap();
+    if !always && last.as_deref() == Some(key.as_str()) {
+        return;
+    }
+    let Some(dir) = Path::new(exclude::CONFIG_PATH).parent() else {
+        return;
+    };
+    if !dir.is_dir() {
+        return;
+    }
+    let text = config_watch::render_status(status, &stats, generation);
+    let tmp = dir.join("watcher.status.tmp");
+    let dst = dir.join("watcher.status");
+    let res = fs::write(&tmp, text).and_then(|_| fs::rename(&tmp, &dst));
+    match res {
+        Ok(()) => *last = Some(key),
+        Err(e) => {
+            let _ = fs::remove_file(&tmp);
+            debug!("watcher status not written: {}", e.kind());
         }
-    });
+    }
 }
 
-fn cache_process_flags(uid: u32, flags: u32) {
+/// Starts the event-driven `config.prop` watcher once (config_watch.rs). The one-second
+/// polling thread it replaces is gone; if inotify is unavailable the daemon serves every
+/// exclusion lookup with a fresh read and stops using the shared cache instead.
+fn spawn_config_watcher() -> Option<config_watch::Watcher> {
+    static STARTED: AtomicBool = AtomicBool::new(false);
+    if STARTED.swap(true, Ordering::SeqCst) {
+        return None;
+    }
+    let status = Arc::new(WatchStatus::default());
+    let _ = WATCH_STATUS.set(Arc::clone(&status));
+    let hooks = config_watch::Hooks {
+        on_batch: Box::new(|trigger| {
+            // Publish first (generation up), then clear the cache: see cache_guard.rs.
+            let result = exclude::store().reconcile();
+            if result.changed() {
+                invalidate_process_flag_cache();
+            }
+            CACHE_ALLOWED.store(true, Ordering::SeqCst);
+            write_watcher_status(true);
+            debug!("config.prop {:?}: {}", trigger, result.code());
+        }),
+        on_failure: Box::new(|| {
+            CACHE_ALLOWED.store(false, Ordering::SeqCst);
+            exclude::store().set_degraded(true);
+            invalidate_process_flag_cache();
+            write_watcher_status(true);
+            warn!("config watcher unavailable: exclusion lookups now read config.prop per request");
+        }),
+    };
+    config_watch::spawn(PathBuf::from(exclude::CONFIG_PATH), hooks, status)
+}
+
+fn cache_process_flags(uid: u32, flags: u32, computed_generation: u64) {
     if let Some(shm) = SHARED_MEMORY.get() {
-        let _guard = shm.write_lock.lock().unwrap();
+        cache_guard::insert_if_current(
+            &shm.write_lock,
+            computed_generation,
+            exclude::generation,
+            || CACHE_ALLOWED.load(Ordering::SeqCst),
+            |_| insert_process_flags(shm, uid, flags),
+        );
+    }
+}
+
+fn insert_process_flags(shm: &SharedShm, uid: u32, flags: u32) {
+    {
         let layout = shm.layout();
         let base_version = layout.version.load(Ordering::Relaxed);
         layout

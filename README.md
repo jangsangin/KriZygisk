@@ -1,20 +1,22 @@
-# NyaZygisk
+# KriZygisk
 
-NyaZygisk is an open-source Zygote injection framework implemented via [`ptrace`](https://man7.org/linux/man-pages/man2/ptrace.2.html) for APatch, KernelSU, and Magisk.
+> KriZygisk is an independent GPL-3.0 fork of [NyaZygisk](https://github.com/HSSkyBoy/NyaZygisk) (by NkBe), itself a fork of [NeoZygisk](https://github.com/JingMatrix/NeoZygisk) (by JingMatrix). It is not an upstream release and is not endorsed by the upstream authors. Base, upstream links and every intentional difference: [UPSTREAM.md](UPSTREAM.md).
+
+KriZygisk is an open-source Zygote injection framework implemented via [`ptrace`](https://man7.org/linux/man-pages/man2/ptrace.2.html) for APatch, KernelSU, and Magisk.
 It loads both **Magisk Zygisk API** modules and **Zygisk Next (ZN) API** modules from a single implementation, and can replace Magisk's built-in Zygisk.
 
-NyaZygisk is a fork of [JingMatrix/NeoZygisk](https://github.com/JingMatrix/NeoZygisk), extended with Zygisk Next API compatibility, additional trace hiding, and broader platform support.
+The NyaZygisk base extends [JingMatrix/NeoZygisk](https://github.com/JingMatrix/NeoZygisk) with Zygisk Next API compatibility, additional trace hiding, and broader platform support; KriZygisk keeps all of that. On top of it KriZygisk adds an event-driven `config.prop` watcher with transactional reloads, a Russian/AMOLED WebUI, and replaces automatic property spoofing with an opt-in, allowlist-only "Safe resetprop for OnePlus".
 
-## Why NyaZygisk
+## Why one implementation for both APIs
 
 There are two distinct module APIs in the Zygisk ecosystem:
 
 * **Magisk Zygisk API** (`zygisk_module_entry`): used by most Zygisk modules, such as LSPosed.
 * **Zygisk Next API** (`zn_module`, declared in `zn_modules.txt`): introduced by Zygisk Next after it went closed-source, offering inline / PLT hooking and HyperOS Rust Runtime callbacks.
 
-Before NyaZygisk, running both kinds of modules with open-source software meant stacking two modules: a Zygisk implementation (NeoZygisk or ReZygisk) plus a separate ZN loader (ZNNext). NyaZygisk does both in one GPL-3.0 module.
+Before NyaZygisk (KriZygisk's base), running both kinds of modules with open-source software meant stacking two modules: a Zygisk implementation (NeoZygisk or ReZygisk) plus a separate ZN loader (ZNNext). NyaZygisk does both in one GPL-3.0 module.
 
-| | Zygisk Next | **NyaZygisk** | NeoZygisk | ReZygisk | ZNNext |
+| | Zygisk Next | **KriZygisk / NyaZygisk** | NeoZygisk | ReZygisk | ZNNext |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | License | Closed source | **GPL-3.0** | GPL-3.0 | AGPL-3.0 | GPL-3.0 |
 | Magisk Zygisk API | ✅ | ✅ v5 | ✅ v5 | ✅ v5 | ❌ |
@@ -41,7 +43,6 @@ A detailed comparison (in Traditional Chinese) is available at [nkbe.top](https:
 * Complete removal of injection traces once all Zygisk modules are unloaded, including traces left by the unloading itself.
 * Memory map spoofing and CFI shadow handling.
 * FD-tracked `TracerPid` sanitization.
-* System property spoofing via `spoof.prop` (see [Property Spoofing](#property-spoofing)).
 
 ### Platform support
 
@@ -58,14 +59,16 @@ A detailed comparison (in Traditional Chinese) is available at [nkbe.top](https:
 * Active modules labelled by type (`[Zygisk]` / `[Next]`) with their target process bindings.
 * Per-app module exclusion list for user apps.
 * Device information, including the vendor ROM version.
-* Settings, stored in `/data/system_de/nyazygisk/config.prop`, that apply to app processes started afterwards (see [Experimental options](#experimental-options)).
+* Settings, stored in `/data/system_de/nyazygisk/config.prop`, that apply to app processes started afterwards (see [Experimental options](#experimental-options)). The work directory keeps its inherited name: it is a storage/protocol namespace shared by the daemon, injector, monitor and WebUI.
+* Exclusion changes are picked up by an inotify watcher (no periodic polling); its state is in `watcher.status` and shown in the WebUI on open and on manual refresh.
+* Russian by default (English and Chinese selectable), AMOLED-black dark theme.
 
 ### Experimental options
 
 Both options are off by default and can be switched in the WebUI.
 
 * **Anonymous memory** (`anonymous_memory=1`): after specialization, turns the module mappings in `/proc/self/maps` into anonymous mappings. Some users have reported problems with it enabled, such as the system UI failing to start or `Monitor: NO`; if you see that, turn it off first.
-* **Custom linker** (`custom_linker=1`): loads modules with NyaZygisk's built-in ELF loader instead of the system linker, so they never enter its solist. If a module cannot be loaded this way, it falls back to the system linker.
+* **Custom linker** (`custom_linker=1`): loads modules with the built-in ELF loader instead of the system linker, so they never enter its solist. If a module cannot be loaded this way, it falls back to the system linker.
 
 ## Requirements
 
@@ -77,11 +80,11 @@ Both options are off by default and can be switched in the WebUI.
 | KernelSU | kernel 10940 or newer, ksud 11425 or newer |
 | Magisk | 26402 or newer, with built-in Zygisk **disabled** |
 
-Install only one Zygisk implementation at a time. NyaZygisk replaces NeoZygisk, ReZygisk, and Zygisk Next; do not install it alongside them.
+Install only one Zygisk implementation at a time. KriZygisk keeps the family id `zygisksu`, so it replaces an installed Zygisk Next, NeoZygisk or NyaZygisk. The installer stops (and changes nothing) if another implementation under its own id, such as ReZygisk/BreZygisk, YukiZygisk or OnyxZygisk, is enabled: disable or remove it first.
 
 ## Installation
 
-1. Download the latest release from [GitHub Releases](https://github.com/Nk-Be/NyaZygisk/releases).
+1. Download a build from [KriZygisk on GitHub](https://github.com/krilikd-factory/KriZygisk) (Releases or the CI artifacts). Every ZIP has a `.sha256` sidecar.
 2. Install the zip from your root manager (APatch, KernelSU, or Magisk).
 3. Reboot.
 4. Check the module description or open the WebUI to confirm the daemons are running.
@@ -89,13 +92,13 @@ Install only one Zygisk implementation at a time. NyaZygisk replaces NeoZygisk, 
 Use the `release` build for daily use. The `debug` build has verbose logging and should only be used to collect logs for bug reports.
 
 
-## Official Channel
-Telegram: [@NyaZygisk](t.me/NYAZYGISK)
+## Support
+KriZygisk issues go to [krilikd-factory/KriZygisk](https://github.com/krilikd-factory/KriZygisk/issues), not to the upstream projects.
 
 
 ## Known Limitations
 
-* **ZN module injection targets:** Zygisk Next and ZNNext can inject ZN modules into any init-spawned process declared with `path=` / `name=` in `zn_modules.txt`. NyaZygisk currently intercepts only Zygote and `hyos_spawner`, so ZN modules targeting other system daemons will not be loaded.
+* **ZN module injection targets:** Zygisk Next and ZNNext can inject ZN modules into any init-spawned process declared with `path=` / `name=` in `zn_modules.txt`. KriZygisk (like NyaZygisk) currently intercepts only Zygote and `hyos_spawner`, so ZN modules targeting other system daemons will not be loaded.
 
 ## The DenyList Explained
 
@@ -106,10 +109,10 @@ Modern systemless root solutions operate by creating overlay filesystems using [
 | **Granted Root Privileges** | Root solution mounts + module mounts | Trusted apps that require root access (e.g., advanced file managers). |
 | **On DenyList** | Clean, unmodified mount namespace | Apps that perform root detection. Root and module mounts are hidden. |
 
-NyaZygisk uses two strategies to provide a clean mount namespace:
+KriZygisk uses two strategies to provide a clean mount namespace:
 
 1. **Direct Zygote unmounting (primary):**
-   NyaZygisk unmounts root-related traces from the Zygote process itself, so the environment is clean *before* the app process is specialized. This only runs after a safety check: if a module provides critical system resources (e.g., an overlay in `/product`), the unmount is aborted to avoid crashing Zygote.
+   KriZygisk unmounts root-related traces from the Zygote process itself, so the environment is clean *before* the app process is specialized. This only runs after a safety check: if a module provides critical system resources (e.g., an overlay in `/product`), the unmount is aborted to avoid crashing Zygote.
 
 2. **Namespace switching (fallback):**
    If the direct unmount is aborted, or any trace fails to unmount, the forked app process is switched into a cached, clean mount namespace with `setns`.
@@ -120,17 +123,27 @@ NyaZygisk uses two strategies to provide a clean mount namespace:
 * **Magisk:** use the **`Configure DenyList`** menu.
 
 > [!IMPORTANT]
-> Magisk's **`Enforce DenyList`** option enables Magisk's *own* DenyList, which is separate from NyaZygisk, does not guarantee hiding all mount traces, and may conflict with NyaZygisk. Keep it disabled.
+> Magisk's **`Enforce DenyList`** option enables Magisk's *own* DenyList, which is separate from KriZygisk, does not guarantee hiding all mount traces, and may conflict with KriZygisk. Keep it disabled.
 
-## Property Spoofing
+## Safe resetprop for OnePlus (opt-in)
 
-At boot, if `/data/system_de/nyazygisk/spoof.prop` exists, NyaZygisk applies its entries via `resetprop -n` (bootloader and verified-boot properties early during `zygisk-init.sh`, and debug/build properties later during `service.sh` so early-boot ADB debugging is preserved). User edits to `/data/system_de/nyazygisk/spoof.prop` are preserved across module updates. The default file covers:
+KriZygisk does **not** apply `spoof.prop`. NyaZygisk applied every `key=value` line of it at boot (bootloader, verified-boot, vbmeta, warranty, OEM-unlock and build properties) and generated a random `ro.boot.vbmeta.digest`; that path is gone. A `spoof.prop` left by an earlier install stays on disk but is not read.
 
-* bootloader and verified boot state (`ro.boot.verifiedbootstate`, `ro.boot.vbmeta.device_state`, `ro.boot.flash.locked`, ...);
-* build type and debuggable flags;
-* vendor-specific properties for MIUI, Realme, and OPlus.
+The only property writer is an optional profile, **off by default**:
 
-If not explicitly specified in `spoof.prop`, `ro.boot.vbmeta.digest` is preserved when already a valid non-zero 64-hex digest, and generated randomly otherwise. Edit `/data/system_de/nyazygisk/spoof.prop` to add, change, or remove entries (or remove the file to disable property spoofing); lines starting with `#` are ignored.
+| Key | Value | Written only if |
+| :--- | :--- | :--- |
+| `ro.debuggable` | `0` | the property exists and differs |
+| `ro.secure` | `1` | the property exists and differs |
+| `ro.adb.secure` | `1` | the property exists and differs |
+| `ro.force.debuggable` | `0` | the property exists and differs |
+
+* It runs once per boot after `sys.boot_completed=1` (bounded wait, then it gives up without writing), or when you apply it by hand in the WebUI; a dry run previews every key without writing.
+* It needs at least two read-only system properties that agree the device is a OnePlus; anything else (another brand, missing or conflicting signals) means zero writes. Only the owner's OnePlus 15 is the first target; every other model/ROM is untested.
+* It never creates a property, never rewrites a correct one, reads every write back, and never touches `ro.boot.*`, vbmeta, verified-boot, warranty, OEM-unlock, build identity, `persist.*` or any other key.
+* It is **not** a way to hide root, Zygisk, an unlocked bootloader or to pass attestation, banking or anti-cheat checks, and it says nothing about the real SELinux or bootloader state.
+
+Status: `/data/system_de/nyazygisk/safe-resetprop.status` (shown in the WebUI).
 
 ## Building
 
@@ -140,11 +153,19 @@ Requirements: JDK 21, Android SDK with NDK `27.2.12479018`, Rust with [`cargo-nd
 ./gradlew zipRelease zipDebug
 ```
 
-The module zips are written to `module/build/outputs/release/`.
+The module zips (`KriZygisk-<version>-<count>-<commit>-release.zip` / `-debug.zip`, each with a `.sha256` sidecar) are written to `module/build/outputs/release/`.
+
+Host tests (no device needed):
+
+```sh
+(cd zygiskd/hosttest && cargo test)          # config watcher, reload contract, cache ordering
+sh module/test/safe-resetprop/run.sh          # safe resetprop with a mock resetprop
+```
 
 ## Credits & Acknowledgements
 
-* [NeoZygisk](https://github.com/JingMatrix/NeoZygisk): the original base project
+* [NeoZygisk](https://github.com/JingMatrix/NeoZygisk) by JingMatrix: the original base project
+* [NyaZygisk](https://github.com/HSSkyBoy/NyaZygisk) by NkBe: the direct parent of this fork
 * [Magisk](https://github.com/topjohnwu/Magisk): the foundation of modern Android root and Zygisk
 * [ZygiskNext](https://github.com/Dr-TSNG/ZygiskNext): the original Zygisk Next architecture and API
 * [ZNNext](https://github.com/VeryBaaad/ZNNext): reference implementation of the standalone Zygisk Next API
@@ -156,4 +177,4 @@ The module zips are written to `module/build/outputs/release/`.
 
 ## License
 
-NyaZygisk is licensed under the [GNU General Public License v3.0](LICENSE).
+KriZygisk, like NyaZygisk and NeoZygisk, is licensed under the [GNU General Public License v3.0](LICENSE).

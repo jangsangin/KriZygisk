@@ -16,7 +16,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "NyaZygisk"
+rootProject.name = "KriZygisk"
 include(
     ":loader",
     ":module",

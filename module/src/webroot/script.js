@@ -1,14 +1,159 @@
+// The work directory keeps its inherited name: it is the storage/protocol namespace shared with
+// the daemon, the injector and the monitor (see UPSTREAM.md), not branding.
 const PROP_PATH = "/data/system_de/nyazygisk/module.prop";
 const CONFIG_PATH = "/data/system_de/nyazygisk/config.prop";
 const CONFIG_DIR = "/data/system_de/nyazygisk";
 const PACKAGES_LIST_PATH = "/data/system/packages.list";
+const WATCH_STATUS_PATH = `${CONFIG_DIR}/watcher.status`;
+const SRP_STATUS_PATH = `${CONFIG_DIR}/safe-resetprop.status`;
+// The module directory follows the family id (zygisksu), which KriZygisk keeps.
+const MODULE_DIR = "/data/adb/modules/zygisksu";
+const SRP_KEYS = ["ro.debuggable", "ro.secure", "ro.adb.secure", "ro.force.debuggable"];
+const SRP_STATES = new Set(["off", "unsupported_device", "unknown", "conflicting", "waiting_boot", "dry_run", "already_ok", "applied", "partial", "error", "error_no_resetprop", "busy"]);
 const MODULE_MARKER = "@@NZMOD@@ ";
-const LANG_STORAGE_KEY = "nyazygisk.lang";
+const LANG_STORAGE_KEY = "krizygisk.lang";
+// Read once as a fallback so a language picked before the fork (same WebUI) survives the switch.
+const LEGACY_LANG_STORAGE_KEY = "nyazygisk.lang";
 const GOOD_STATUSES = new Set(["running", "injected", "tracing"]);
 const BAD_STATUSES = new Set(["stopped", "exited", "crashed", "not_injected"]);
 const PACKAGE_RE = /^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$/;
 
 const I18N = {
+  ru: {
+    language: "Язык",
+    tabs: "Разделы",
+    tab_overview: "Обзор",
+    info: "Устройство и окружение",
+    modules: "Активные модули",
+    settings: "Настройки",
+    monitor: "Монитор Zygote",
+    zygote: "Zygote",
+    daemon: "Демон",
+    root: "Root",
+    rom: "Система",
+    kernel: "Ядро",
+    sdk: "Android SDK",
+    abi: "ABI",
+    running: "Работает",
+    tracing: "Отслеживается",
+    stopped: "Остановлен",
+    exited: "Завершён",
+    injected: "Внедрён",
+    not_injected: "Не внедрён",
+    crashed: "Сбой",
+    unknown: "Неизвестно",
+    status_ok: "Всё работает",
+    status_ok_hint: "Все компоненты внедрены и работают",
+    status_warn: "Работает частично",
+    status_warn_hint: "Часть компонентов не работает; модули могут не загрузиться",
+    status_down: "Не работает",
+    status_down_hint: "Zygisk не активен. Попробуйте перезагрузить устройство",
+    status_unknown: "Состояние неизвестно",
+    status_unknown_hint: "Не удалось прочитать текущее состояние",
+    reload: "Обновить",
+    modules_none: "Нет активных модулей Zygisk",
+    target: "Цель",
+    by_author: "Автор:",
+    reloaded: "Обновлено",
+    saved: "Сохранено",
+    load_failed: "Не удалось прочитать состояние модуля",
+    save_failed: "Не удалось сохранить настройку",
+    bridge_missing: "Не найден поддерживаемый мост WebUI",
+    anonymous_memory: "Анонимная память",
+    anonymous_memory_hint: "Скрывать отображения модулей в памяти после специализации",
+    custom_linker: "Собственный компоновщик",
+    custom_linker_hint: "Загружать модули без системного компоновщика (экспериментально)",
+    plt_engine: "Движок PLT-хуков",
+    plt_engine_hint: "Реализация хуков для модулей ZN",
+    app_exclude: "Исключение приложений",
+    app_exclude_hint: "Отмеченные пользовательские приложения не загружают модули Zygisk. Системные приложения исключить нельзя. Изменения вступают в силу при следующем запуске приложения.",
+    exclude_unmount: "Отключать монтирования для исключённых",
+    exclude_unmount_hint: "Также скрывать монтирования модулей, как DenyList",
+    search_apps: "Поиск по названию или пакету",
+    user_apps: "Пользовательские приложения",
+    filter_all: "Все",
+    filter_excluded: "Исключённые",
+    apps_loading: "Загрузка приложений…",
+    apps_failed: "Не удалось получить список приложений",
+    apps_none: "Нет пользовательских приложений",
+    apps_no_match: "Нет подходящих приложений",
+    pending_restart: "Перезапустите приложение",
+    shared_uid: "Использует общий UID ещё с {n} пакетами; они переключаются вместе",
+    shared_uid_system: "Использует общий UID с системным пакетом, исключить нельзя",
+    companion: "Компаньон",
+    cancel: "Отмена",
+    srp_title: "Безопасный resetprop для OnePlus",
+    srp_switch: "Применять после каждой загрузки",
+    srp_hint: "Применяются только разрешённые безопасные свойства и только на поддерживаемом OnePlus. По умолчанию выключено.",
+    srp_state: "Состояние",
+    srp_counts: "Итог",
+    srp_counts_fmt: "Изменено {a} · уже в норме {o} · нет свойства {m} · ошибок {e}",
+    srp_counts_dry: "Будет изменено {w} · уже в норме {o} · нет свойства {m} · ошибок {e}",
+    srp_not_hiding: "Это не скрывает root, Zygisk или разблокированный загрузчик и не помогает пройти аттестацию, проверки банков или античитов.",
+    srp_dry: "Предпросмотр",
+    srp_apply: "Применить сейчас",
+    srp_apply_confirm: "Применить",
+    srp_confirm: "Будут изменены только разрешённые свойства и только на поддерживаемом OnePlus. Продолжить?",
+    srp_need_switch: "Сначала включите переключатель",
+    srp_legacy: "Найден старый spoof.prop: он сохранён, но KriZygisk его не применяет.",
+    srp_done: "Готово",
+    srp_failed: "Не удалось выполнить действие",
+    srp_st_off: "Выключено",
+    srp_st_unsupported_device: "Устройство не OnePlus: ничего не меняется",
+    srp_st_unknown: "Не удалось определить устройство: ничего не меняется",
+    srp_st_conflicting: "Признаки устройства противоречат друг другу: ничего не меняется",
+    srp_st_waiting_boot: "Система ещё не загрузилась: ничего не изменено",
+    srp_st_dry_run: "Предпросмотр: ничего не записано",
+    srp_st_already_ok: "Всё уже в норме: ничего не изменено",
+    srp_st_applied: "Применено",
+    srp_st_partial: "Применено частично: есть ошибки",
+    srp_st_error: "Ошибка: ничего не изменено",
+    srp_st_error_no_resetprop: "resetprop не найден: ничего не изменено",
+    srp_st_busy: "Уже выполняется",
+    srp_st_none: "Ещё не запускалось",
+    srp_k_already_ok: "уже в норме",
+    srp_k_skipped_absent: "свойства нет: не создаётся",
+    srp_k_would_set: "будет установлено {v}",
+    srp_k_applied: "установлено {v}",
+    srp_k_error_read_mismatch: "чтение расходится: не изменено",
+    srp_k_error_write: "запись не подтвердилась",
+    watch_title: "Наблюдение за config.prop",
+    watch_mode: "Режим",
+    watch_state: "Наблюдение",
+    watch_last: "Последнее перечитывание",
+    watch_reloads: "Перечитываний",
+    watch_events: "События",
+    watch_reloads_fmt: "всего {t} · применено {s} · без изменений {u} · ошибок {e}",
+    watch_events_fmt: "объединено {c} · переполнений {o} · перерегистраций {r}",
+    watch_hint: "Обновляется при открытии страницы и по кнопке «Обновить»; в фоне ничего не работает.",
+    wm_inotify: "События (inotify)",
+    wm_degraded: "Без наблюдателя: чтение при каждом запросе",
+    wm_error: "Наблюдатель остановлен из-за ошибки: чтение при каждом запросе",
+    wm_starting: "Запускается",
+    wm_stopped: "Остановлен",
+    wm_missing: "Статуса пока нет (демон его ещё не записал)",
+    ws_active: "Каталог отслеживается",
+    ws_ancestor: "Ожидание появления каталога",
+    ws_lost: "Не отслеживается",
+    wr_initial: "Первая загрузка",
+    wr_applied: "Применено",
+    wr_unchanged: "Без изменений",
+    wr_error: "Отклонено: действует последний корректный список",
+    wr_none: "Ещё не было",
+    we_io: "ошибка чтения",
+    we_permission: "нет доступа",
+    we_too_large: "файл слишком большой",
+    we_not_utf8: "не UTF-8",
+    we_nul: "нулевой байт в файле",
+    we_malformed: "повреждённая строка",
+    we_bad_package: "недопустимое имя пакета",
+    we_bad_value: "недопустимое значение",
+    we_packages_list: "packages.list не читается",
+    we_inotify_init: "inotify недоступен",
+    we_watch_add: "не удалось поставить наблюдение",
+    we_poll: "сбой ожидания событий",
+    we_read: "сбой чтения событий",
+  },
   en: {
     language: "Language",
     tabs: "Tabs",
@@ -70,6 +215,79 @@ const I18N = {
     pending_restart: "Restart app",
     shared_uid: "Shares a UID with {n} other package(s); they switch together",
     shared_uid_system: "Shares a UID with a system package and cannot be excluded",
+    companion: "Companion",
+    cancel: "Cancel",
+    srp_title: "Safe resetprop for OnePlus",
+    srp_switch: "Apply after every boot",
+    srp_hint: "Only the allowed safe properties, and only on a supported OnePlus. Off by default.",
+    srp_state: "State",
+    srp_counts: "Result",
+    srp_counts_fmt: "Changed {a} · already fine {o} · missing {m} · errors {e}",
+    srp_counts_dry: "Would change {w} · already fine {o} · missing {m} · errors {e}",
+    srp_not_hiding: "This does not hide root, Zygisk or an unlocked bootloader and does not pass attestation, banking or anti-cheat checks.",
+    srp_dry: "Preview",
+    srp_apply: "Apply now",
+    srp_apply_confirm: "Apply",
+    srp_confirm: "Only the allowed properties will be changed, and only on a supported OnePlus. Continue?",
+    srp_need_switch: "Turn the switch on first",
+    srp_legacy: "An earlier spoof.prop was found: it is kept, but KriZygisk does not apply it.",
+    srp_done: "Done",
+    srp_failed: "The action could not run",
+    srp_st_off: "Off",
+    srp_st_unsupported_device: "Not a OnePlus: nothing is changed",
+    srp_st_unknown: "The device could not be identified: nothing is changed",
+    srp_st_conflicting: "Device signals disagree: nothing is changed",
+    srp_st_waiting_boot: "The system has not finished booting: nothing was changed",
+    srp_st_dry_run: "Preview: nothing was written",
+    srp_st_already_ok: "Everything is already fine: nothing was changed",
+    srp_st_applied: "Applied",
+    srp_st_partial: "Partly applied: some keys failed",
+    srp_st_error: "Error: nothing was changed",
+    srp_st_error_no_resetprop: "resetprop not found: nothing was changed",
+    srp_st_busy: "Already running",
+    srp_st_none: "Has not run yet",
+    srp_k_already_ok: "already fine",
+    srp_k_skipped_absent: "property missing: not created",
+    srp_k_would_set: "would be set to {v}",
+    srp_k_applied: "set to {v}",
+    srp_k_error_read_mismatch: "readers disagree: not changed",
+    srp_k_error_write: "write not confirmed",
+    watch_title: "config.prop watcher",
+    watch_mode: "Mode",
+    watch_state: "Watch",
+    watch_last: "Last reload",
+    watch_reloads: "Reloads",
+    watch_events: "Events",
+    watch_reloads_fmt: "{t} total · {s} applied · {u} unchanged · {e} errors",
+    watch_events_fmt: "{c} merged · {o} overflows · {r} re-watches",
+    watch_hint: "Updated when the page opens and when you tap Reload; nothing runs in the background.",
+    wm_inotify: "Events (inotify)",
+    wm_degraded: "No watcher: read on every request",
+    wm_error: "Watcher stopped after an error: read on every request",
+    wm_starting: "Starting",
+    wm_stopped: "Stopped",
+    wm_missing: "No status yet (the daemon has not written it)",
+    ws_active: "Directory watched",
+    ws_ancestor: "Waiting for the directory to appear",
+    ws_lost: "Not watched",
+    wr_initial: "First load",
+    wr_applied: "Applied",
+    wr_unchanged: "No change",
+    wr_error: "Refused: the last good list stays",
+    wr_none: "Not yet",
+    we_io: "read error",
+    we_permission: "no access",
+    we_too_large: "file too large",
+    we_not_utf8: "not UTF-8",
+    we_nul: "NUL byte in the file",
+    we_malformed: "damaged line",
+    we_bad_package: "invalid package name",
+    we_bad_value: "invalid value",
+    we_packages_list: "packages.list unreadable",
+    we_inotify_init: "inotify unavailable",
+    we_watch_add: "could not add the watch",
+    we_poll: "event wait failed",
+    we_read: "event read failed",
   },
   "zh-Hant": {
     language: "語言",
@@ -132,6 +350,79 @@ const I18N = {
     pending_restart: "待重啟",
     shared_uid: "與另外 {n} 個套件共用 UID，會一起切換",
     shared_uid_system: "與系統套件共用 UID，無法排除",
+    companion: "伴隨程序",
+    cancel: "取消",
+    srp_title: "OnePlus 安全 resetprop",
+    srp_switch: "每次開機後套用",
+    srp_hint: "僅套用允許的安全屬性，且僅限受支援的 OnePlus。預設關閉。",
+    srp_state: "狀態",
+    srp_counts: "結果",
+    srp_counts_fmt: "已變更 {a} · 已正確 {o} · 不存在 {m} · 錯誤 {e}",
+    srp_counts_dry: "將變更 {w} · 已正確 {o} · 不存在 {m} · 錯誤 {e}",
+    srp_not_hiding: "此功能不會隱藏 root、Zygisk 或已解鎖的引導程式，也不會讓認證、銀行或反作弊檢查通過。",
+    srp_dry: "預覽",
+    srp_apply: "立即套用",
+    srp_apply_confirm: "套用",
+    srp_confirm: "只會變更允許的屬性，且僅限受支援的 OnePlus。要繼續嗎？",
+    srp_need_switch: "請先開啟開關",
+    srp_legacy: "找到舊的 spoof.prop：已保留，但 KriZygisk 不會套用。",
+    srp_done: "完成",
+    srp_failed: "無法執行此操作",
+    srp_st_off: "已關閉",
+    srp_st_unsupported_device: "不是 OnePlus：不做任何變更",
+    srp_st_unknown: "無法識別裝置：不做任何變更",
+    srp_st_conflicting: "裝置訊號互相矛盾：不做任何變更",
+    srp_st_waiting_boot: "系統尚未開機完成：未做任何變更",
+    srp_st_dry_run: "預覽：未寫入任何內容",
+    srp_st_already_ok: "全部已正確：未做任何變更",
+    srp_st_applied: "已套用",
+    srp_st_partial: "部分套用：部分屬性失敗",
+    srp_st_error: "錯誤：未做任何變更",
+    srp_st_error_no_resetprop: "找不到 resetprop：未做任何變更",
+    srp_st_busy: "正在執行",
+    srp_st_none: "尚未執行",
+    srp_k_already_ok: "已正確",
+    srp_k_skipped_absent: "屬性不存在：不會建立",
+    srp_k_would_set: "將設為 {v}",
+    srp_k_applied: "已設為 {v}",
+    srp_k_error_read_mismatch: "讀取結果不一致：未變更",
+    srp_k_error_write: "寫入未確認",
+    watch_title: "config.prop 監看",
+    watch_mode: "模式",
+    watch_state: "監看",
+    watch_last: "上次重新載入",
+    watch_reloads: "重新載入次數",
+    watch_events: "事件",
+    watch_reloads_fmt: "共 {t} · 已套用 {s} · 未變更 {u} · 錯誤 {e}",
+    watch_events_fmt: "合併 {c} · 溢位 {o} · 重新監看 {r}",
+    watch_hint: "於開啟頁面及點選重新整理時更新；不會在背景執行。",
+    wm_inotify: "事件 (inotify)",
+    wm_degraded: "無監看：每次請求時讀取",
+    wm_error: "監看因錯誤停止：每次請求時讀取",
+    wm_starting: "啟動中",
+    wm_stopped: "已停止",
+    wm_missing: "尚無狀態（守護程序尚未寫入）",
+    ws_active: "正在監看目錄",
+    ws_ancestor: "等待目錄出現",
+    ws_lost: "未監看",
+    wr_initial: "首次載入",
+    wr_applied: "已套用",
+    wr_unchanged: "未變更",
+    wr_error: "已拒絕：沿用上次正確的清單",
+    wr_none: "尚未",
+    we_io: "讀取錯誤",
+    we_permission: "沒有權限",
+    we_too_large: "檔案過大",
+    we_not_utf8: "不是 UTF-8",
+    we_nul: "檔案含 NUL 位元組",
+    we_malformed: "損壞的行",
+    we_bad_package: "無效的套件名稱",
+    we_bad_value: "無效的值",
+    we_packages_list: "無法讀取 packages.list",
+    we_inotify_init: "inotify 無法使用",
+    we_watch_add: "無法新增監看",
+    we_poll: "等待事件失敗",
+    we_read: "讀取事件失敗",
   },
   "zh-Hans": {
     language: "语言",
@@ -194,6 +485,79 @@ const I18N = {
     pending_restart: "待重启",
     shared_uid: "与另外 {n} 个包共用 UID，会一起切换",
     shared_uid_system: "与系统包共用 UID，无法排除",
+    companion: "伴随进程",
+    cancel: "取消",
+    srp_title: "OnePlus 安全 resetprop",
+    srp_switch: "每次开机后应用",
+    srp_hint: "仅应用允许的安全属性，且仅限受支持的 OnePlus。默认关闭。",
+    srp_state: "状态",
+    srp_counts: "结果",
+    srp_counts_fmt: "已更改 {a} · 已正确 {o} · 不存在 {m} · 错误 {e}",
+    srp_counts_dry: "将更改 {w} · 已正确 {o} · 不存在 {m} · 错误 {e}",
+    srp_not_hiding: "此功能不会隐藏 root、Zygisk 或已解锁的引导程序，也不会让认证、银行或反作弊检查通过。",
+    srp_dry: "预览",
+    srp_apply: "立即应用",
+    srp_apply_confirm: "应用",
+    srp_confirm: "只会更改允许的属性，且仅限受支持的 OnePlus。要继续吗？",
+    srp_need_switch: "请先打开开关",
+    srp_legacy: "找到旧的 spoof.prop：已保留，但 KriZygisk 不会应用。",
+    srp_done: "完成",
+    srp_failed: "无法执行此操作",
+    srp_st_off: "已关闭",
+    srp_st_unsupported_device: "不是 OnePlus：不做任何更改",
+    srp_st_unknown: "无法识别设备：不做任何更改",
+    srp_st_conflicting: "设备信号相互矛盾：不做任何更改",
+    srp_st_waiting_boot: "系统尚未启动完成：未做任何更改",
+    srp_st_dry_run: "预览：未写入任何内容",
+    srp_st_already_ok: "全部已正确：未做任何更改",
+    srp_st_applied: "已应用",
+    srp_st_partial: "部分应用：部分属性失败",
+    srp_st_error: "错误：未做任何更改",
+    srp_st_error_no_resetprop: "找不到 resetprop：未做任何更改",
+    srp_st_busy: "正在执行",
+    srp_st_none: "尚未执行",
+    srp_k_already_ok: "已正确",
+    srp_k_skipped_absent: "属性不存在：不会创建",
+    srp_k_would_set: "将设为 {v}",
+    srp_k_applied: "已设为 {v}",
+    srp_k_error_read_mismatch: "读取结果不一致：未更改",
+    srp_k_error_write: "写入未确认",
+    watch_title: "config.prop 监视",
+    watch_mode: "模式",
+    watch_state: "监视",
+    watch_last: "上次重新加载",
+    watch_reloads: "重新加载次数",
+    watch_events: "事件",
+    watch_reloads_fmt: "共 {t} · 已应用 {s} · 未更改 {u} · 错误 {e}",
+    watch_events_fmt: "合并 {c} · 溢出 {o} · 重新监视 {r}",
+    watch_hint: "在打开页面及点击刷新时更新；不会在后台运行。",
+    wm_inotify: "事件 (inotify)",
+    wm_degraded: "无监视：每次请求时读取",
+    wm_error: "监视因错误停止：每次请求时读取",
+    wm_starting: "启动中",
+    wm_stopped: "已停止",
+    wm_missing: "尚无状态（守护进程尚未写入）",
+    ws_active: "正在监视目录",
+    ws_ancestor: "等待目录出现",
+    ws_lost: "未监视",
+    wr_initial: "首次加载",
+    wr_applied: "已应用",
+    wr_unchanged: "未更改",
+    wr_error: "已拒绝：沿用上次正确的列表",
+    wr_none: "尚未",
+    we_io: "读取错误",
+    we_permission: "没有权限",
+    we_too_large: "文件过大",
+    we_not_utf8: "不是 UTF-8",
+    we_nul: "文件含 NUL 字节",
+    we_malformed: "损坏的行",
+    we_bad_package: "无效的包名",
+    we_bad_value: "无效的值",
+    we_packages_list: "无法读取 packages.list",
+    we_inotify_init: "inotify 不可用",
+    we_watch_add: "无法添加监视",
+    we_poll: "等待事件失败",
+    we_read: "读取事件失败",
   },
 };
 
@@ -272,6 +636,25 @@ document.addEventListener("DOMContentLoaded", () => {
   $("exclude-unmount").addEventListener("change", (event) => {
     saveToggle(event.target, "exclude_unmount");
   });
+  $("safe-resetprop").addEventListener("change", async (event) => {
+    await saveToggle(event.target, "safe_resetprop");
+    renderSrp(snapshot ? snapshot.srp : {});
+  });
+  $("btn-srp-dry").addEventListener("click", () => {
+    runSrp("dry-run");
+  });
+  $("btn-srp-apply").addEventListener("click", () => {
+    $("srp-confirm").hidden = false;
+    $("btn-srp-cancel").focus();
+  });
+  $("btn-srp-cancel").addEventListener("click", () => {
+    $("srp-confirm").hidden = true;
+    $("btn-srp-apply").focus();
+  });
+  $("btn-srp-confirm").addEventListener("click", () => {
+    $("srp-confirm").hidden = true;
+    runSrp("apply --confirm");
+  });
   $("app-search").addEventListener("input", () => {
     renderApps();
   });
@@ -294,20 +677,27 @@ document.addEventListener("DOMContentLoaded", () => {
   refresh(false);
 });
 
+// A saved choice wins (the KriZygisk key, else the inherited one); otherwise Russian,
+// the fork's default, except for a Chinese system language. "ru", "ru-RU", "ru_RU" all map to ru.
 function pickInitialLanguage() {
   try {
-    const stored = localStorage.getItem(LANG_STORAGE_KEY);
-    if (stored && I18N[stored]) {
-      return stored;
+    for (const key of [LANG_STORAGE_KEY, LEGACY_LANG_STORAGE_KEY]) {
+      const stored = localStorage.getItem(key);
+      if (stored && I18N[stored]) {
+        return stored;
+      }
     }
   } catch (_) {
     // Fall through to the browser language.
   }
-  const language = navigator.language || "en";
+  const language = String(navigator.language || "").toLowerCase();
+  if (language.startsWith("ru")) {
+    return "ru";
+  }
   if (language.startsWith("zh")) {
     return /hans|cn|sg/i.test(language) ? "zh-Hans" : "zh-Hant";
   }
-  return "en";
+  return "ru";
 }
 
 function t(key, vars) {
@@ -591,7 +981,7 @@ function renderModules(modules) {
       `<span class="badge ${isNext ? "badge-next" : "badge-zygisk"}">${isNext ? "ZN" : "Zygisk"}</span>`,
     ];
     if (mod.companion) {
-      badges.push(`<span class="badge badge-companion">Companion</span>`);
+      badges.push(`<span class="badge badge-companion">${escapeHtml(t("companion"))}</span>`);
     }
     const meta = [];
     if (isNext && mod.target && mod.target !== "zygote") {
@@ -659,6 +1049,8 @@ function parseSectionOutput(stdout) {
     rom: decodeBase64Utf8(sections.ROM || ""),
     config: decodeBase64Utf8(sections.CONFIG || ""),
     modules: decodeBase64Utf8(sections.MODULES || ""),
+    watch: decodeBase64Utf8(sections.WATCH || ""),
+    srp: decodeBase64Utf8(sections.SRP || ""),
   };
 }
 
@@ -717,6 +1109,10 @@ function unifiedStatusCommand() {
     '      echo',
     '    done',
     '  } | base64',
+    '  echo "---WATCH---"',
+    `  base64 < ${WATCH_STATUS_PATH} 2>/dev/null`,
+    '  echo "---SRP---"',
+    `  base64 < ${SRP_STATUS_PATH} 2>/dev/null`,
     '}',
     'dump_all',
   ].join("\n");
@@ -777,6 +1173,8 @@ async function refresh(showSuccessToast) {
       root: parseProp(sections.root),
       rom: parseProp(sections.rom),
       modules: mergeModules(parseModuleScan(sections.modules), parseDaemonModules(data)),
+      watch: parseProp(sections.watch),
+      srp: parseProp(sections.srp),
     };
     renderOverview();
 
@@ -787,6 +1185,7 @@ async function refresh(showSuccessToast) {
       $("anonymous-memory").checked = config.anonymous_memory === "1";
       $("custom-linker").checked = config.custom_linker === "1";
       $("exclude-unmount").checked = config.exclude_unmount !== "0";
+      $("safe-resetprop").checked = config.safe_resetprop === "1";
       currentPltEngine = ["yukiplt", "bytehook", "lsplt"].includes(config.plt_engine)
         ? config.plt_engine
         : "yukiplt";
@@ -844,6 +1243,8 @@ function renderOverview() {
   renderHero(overallTone(monitor, zygote.status, daemon.status));
 
   renderModules(modules);
+  renderWatch(snapshot.watch);
+  renderSrp(snapshot.srp);
 }
 
 function renderFailure() {
@@ -859,6 +1260,89 @@ function renderFailure() {
   $("l-zygote").textContent = t("zygote");
   $("l-daemon").textContent = t("daemon");
   renderModules([]);
+  renderWatch({});
+  renderSrp({});
+}
+
+// ---------------------------------------------------------------------------
+// Watcher and safe resetprop status (read only on open and on manual refresh)
+
+// A counter from a status file: digits only, anything else shows as "-".
+function count(value) {
+  return /^[0-9]{1,12}$/.test(String(value || "")) ? String(value) : "-";
+}
+
+function code(value) {
+  return String(value || "").replace(/[^a-z0-9_]/g, "");
+}
+
+function renderWatch(w) {
+  const mode = code(w.watcher_mode);
+  $("v-watch-mode").textContent = mode ? t(`wm_${mode}`) : t("wm_missing");
+  $("v-watch-mode").dataset.tone = mode === "inotify" ? "good" : (mode ? "warn" : "");
+  const state = code(w.watcher_watch_state);
+  $("v-watch-state").textContent = state ? t(`ws_${state}`) : "-";
+  const result = code(w.last_result) || "none";
+  const error = code(w.last_error);
+  $("v-watch-last").textContent = t(`wr_${result}`) + (error && error !== "none" ? ` · ${t(`we_${error}`)}` : "");
+  $("v-watch-last").dataset.tone = result === "error" ? "bad" : "";
+  $("v-watch-reloads").textContent = mode ? t("watch_reloads_fmt", {
+    t: count(w.reload_total), s: count(w.reload_success), u: count(w.reload_unchanged), e: count(w.reload_error),
+  }) : "-";
+  $("v-watch-events").textContent = mode ? t("watch_events_fmt", {
+    c: count(w.coalesced_events_total), o: count(w.overflow_total), r: count(w.rewatch_total),
+  }) : "-";
+}
+
+function renderSrp(st) {
+  const state = SRP_STATES.has(code(st.state)) ? code(st.state) : "none";
+  $("v-srp-state").textContent = t(`srp_st_${state}`);
+  $("v-srp-state").dataset.tone = { applied: "good", already_ok: "good", partial: "warn", error: "bad", error_no_resetprop: "bad" }[state] || "";
+  const counts = { a: count(st.applied), o: count(st.already_ok), m: count(st.skipped_absent), e: count(st.errors), w: count(st.would_set) };
+  $("v-srp-counts").textContent = state === "none" ? "-" : t(state === "dry_run" ? "srp_counts_dry" : "srp_counts_fmt", counts);
+  // Only the four allowlisted keys are ever shown, each with a fixed result code.
+  const list = $("srp-keys");
+  list.textContent = "";
+  SRP_KEYS.forEach((key) => {
+    const raw = String(st[`key.${key}`] || "");
+    const [res, val] = raw.split(":");
+    const r = code(res);
+    if (!r || !I18N.en[`srp_k_${r}`]) {
+      return;
+    }
+    const v = /^[01]$/.test(val || "") ? val : "";
+    const li = document.createElement("li");
+    const k = document.createElement("span");
+    k.className = "mono";
+    k.textContent = key;
+    const d = document.createElement("span");
+    d.textContent = t(`srp_k_${r}`, { v });
+    li.append(k, d);
+    list.append(li);
+  });
+  $("v-srp-legacy").hidden = code(st.legacy_spoof_prop) !== "present_not_applied";
+  $("v-srp-legacy").textContent = t("srp_legacy");
+  const on = $("safe-resetprop").checked;
+  $("btn-srp-apply").disabled = !on;
+  $("btn-srp-apply").title = on ? "" : t("srp_need_switch");
+}
+
+async function runSrp(action) {
+  const exec = getExec();
+  if (!exec || !["dry-run", "apply --confirm"].includes(action)) {
+    showToast("bridge_missing", true);
+    return;
+  }
+  $("btn-srp-dry").disabled = true;
+  $("btn-srp-apply").disabled = true;
+  try {
+    await configWrite;
+    const result = await exec(`sh ${MODULE_DIR}/safe-resetprop.sh ${action}`);
+    showToast(result && result.code === 0 ? "srp_done" : "srp_failed", !(result && result.code === 0));
+  } finally {
+    $("btn-srp-dry").disabled = false;
+    await refresh(false);
+  }
 }
 
 // ---------------------------------------------------------------------------

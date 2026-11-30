@@ -31,7 +31,6 @@ val maxKsuVersion: Int by rootProject.extra
 val minMagiskVersion: Int by rootProject.extra
 val workDirectory: String by rootProject.extra
 val commitHash: String by rootProject.extra
-val updateJson: String by rootProject.extra
 
 android {
     buildFeatures {
@@ -57,7 +56,7 @@ androidComponents.onVariants { variant ->
         into(moduleDir)
         from("${rootProject.projectDir}/README.md")
         from("$projectDir/src") {
-            exclude("module.prop", "customize.sh", "spoof-props.sh", "uninstall.sh")
+            exclude("module.prop", "customize.sh", "spoof-props.sh", "safe-resetprop.sh", "uninstall.sh")
             filter<FixCrLfFilter>("eol" to FixCrLfFilter.CrLf.newInstance("lf"))
         }
         from("$projectDir/src") {
@@ -67,11 +66,10 @@ androidComponents.onVariants { variant ->
                 "moduleName" to moduleName,
                 "versionName" to "$verName ($verCode-$commitHash-$variantLowered)",
                 "versionCode" to verCode,
-                "updateJson" to updateJson
             )
         }
         from("$projectDir/src") {
-            include("customize.sh", "spoof-props.sh", "uninstall.sh")
+            include("customize.sh", "spoof-props.sh", "safe-resetprop.sh", "uninstall.sh")
             val tokens = mapOf(
                 "DEBUG" to if (buildTypeLowered == "debug") "true" else "false",
                 "MIN_APATCH_VERSION" to "$minAPatchVersion",
@@ -123,6 +121,13 @@ androidComponents.onVariants { variant ->
         archiveFileName.set(zipFileName)
         destinationDirectory.set(layout.buildDirectory.dir("outputs/release").get().asFile)
         from(moduleDir)
+        // A SHA-256 sidecar next to every module ZIP (KriZygisk).
+        doLast {
+            val zip = archiveFile.get().asFile
+            val md = MessageDigest.getInstance("SHA-256")
+            zip.forEachBlock(4096) { bytes, size -> md.update(bytes, 0, size) }
+            File(zip.path + ".sha256").writeText(Hex.encodeHexString(md.digest()) + "  " + zip.name + "\n")
+        }
     }
 
     val pushTask = task<Exec>("push$variantCapped") {

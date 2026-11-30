@@ -1,0 +1,249 @@
+// KriZygisk WebUI tests in Chromium (Playwright) with a mocked root bridge.
+// Browser checks, not a physical KernelSU/ColorOS WebView run.
+// Usage: node module/test/webui/run.js [webroot] [screenshot-dir]
+const { chromium } = require('playwright');
+const fs = require('fs');
+const path = require('path');
+const WEB = path.resolve(process.argv[2] || path.join(__dirname, '../../src/webroot'));
+const SHOTS = process.argv[3] || '';
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) { pass++; } else { fail++; console.log('FAIL ' + m); } };
+
+const b64 = (s) => Buffer.from(s, 'utf8').toString('base64');
+const PROP = 'version=v2.6-kri.1 (411-abc1234-release)\nmonitor_status=running\nzygote_64_status=injected\ndaemon_64_status=running\nroot_implementation=KernelSU\ndevice_kernel=6.6.66-android15-8-gabcdef\ndevice_sdk=36\ndevice_abi=arm64-v8a\nmodules_list=[{"name":"lsposed","type":"zygisk","companion":true},{"name":"znmod","type":"next","target":"surfaceflinger"}]\n';
+const MODULES = '@@NZMOD@@ lsposed\nname=LSPosed\nversion=v1.10\nauthor=LSPosed Developers\ndescription=A Riru/Zygisk module\n@@NZMOD@@ znmod\nname=ZN Module\nversion=1\nauthor=someone\n';
+const WATCH_OK = 'schema=1\nwatcher_mode=inotify\nwatcher_watch_state=active\nreload_total=3\nreload_success=2\nreload_unchanged=1\nreload_error=0\ncoalesced_events_total=7\noverflow_total=0\nrewatch_total=0\nlast_result=applied\nlast_error=none\nlast_reload_monotonic_ms=123456\ngeneration=2\n';
+const SRP_OK = 'schema=1\nstate=already_ok\naction=boot\ndevice=oneplus\ncompat=untested\napplied=0\nalready_ok=3\nskipped_absent=1\nwould_set=0\nerrors=0\nlegacy_spoof_prop=present_not_applied\nkey.ro.debuggable=already_ok\nkey.ro.secure=already_ok\nkey.ro.adb.secure=already_ok\nkey.ro.force.debuggable=skipped_absent\n';
+const APPS = 'package:com.example.app\npackage:org.very.long.package.name.that.keeps.going.and.going.forever.app\npackage:com.shared.one\n---UIDS---\ncom.example.app 10123\norg.very.long.package.name.that.keeps.going.and.going.forever.app 10124\ncom.shared.one 10200\ncom.shared.two 10200\nandroid 1000\n';
+
+function statusOut(o) {
+  o = Object.assign({ prop: PROP, root: 'root=KernelSU\nversion_text=ksud 1.0.0\n', rom: 'ro.build.version.oplusrom.display=ColorOS 16.0\n', config: 'exclude_apps=com.example.app\n', modules: MODULES, watch: WATCH_OK, srp: SRP_OK }, o || {});
+  return ['PROP', 'ROOT', 'ROM', 'CONFIG', 'MODULES', 'WATCH', 'SRP'].map((k) => `---${k}---\n${o[k.toLowerCase()] ? b64(o[k.toLowerCase()]) : ''}`).join('\n') + '\n';
+}
+
+async function open(browser, opt) {
+  opt = opt || {};
+  const ctx = await browser.newContext({ viewport: { width: opt.width || 360, height: opt.height || 780 }, colorScheme: opt.scheme || 'dark', reducedMotion: opt.motion || 'no-preference', locale: opt.locale || 'en-US' });
+  const p = await ctx.newPage();
+  const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
+  await p.addInitScript((o) => {
+    window.__cmds = []; window.__timers = 0;
+    const st = window.setTimeout; window.setTimeout = function () { window.__timers++; return st.apply(this, arguments); };
+    window.setInterval = function () { window.__interval = true; throw new Error('setInterval is not allowed'); };
+    if (o.storage) Object.keys(o.storage).forEach((k) => localStorage.setItem(k, o.storage[k]));
+    if (o.navLang) Object.defineProperty(navigator, 'language', { get: () => o.navLang });
+    if (o.noBridge) return;
+    window.ksu = { exec(cmd) {
+      window.__cmds.push(cmd);
+      if (o.hang) return new Promise(() => {});
+      if (/pm list packages/.test(cmd)) return Promise.resolve({ code: 0, stdout: o.apps !== undefined ? o.apps : window.__APPS });
+      if (/---PROP---/.test(cmd)) return Promise.resolve({ code: 0, stdout: window.__STATUS });
+      return Promise.resolve({ code: 0, stdout: '' });
+    } };
+  }, opt);
+  await p.addInitScript((s) => { window.__STATUS = s.status; window.__APPS = s.apps; }, { status: statusOut(opt.status), apps: APPS });
+  await p.goto('file://' + path.join(WEB, 'index.html'));
+  await p.waitForTimeout(opt.wait || 300);
+  return { p, ctx, errs };
+}
+
+(async () => {
+  const browser = await chromium.launch();
+  const src = fs.readFileSync(path.join(WEB, 'script.js'), 'utf8');
+  const html = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(WEB, 'style.css'), 'utf8');
+
+  // ---- static: parity, keys used, no polling, no foreign identity
+  {
+    const { p } = await open(browser);
+    const r = await p.evaluate(() => ({ ru: Object.keys(I18N.ru), en: Object.keys(I18N.en), zt: Object.keys(I18N['zh-Hant']), zs: Object.keys(I18N['zh-Hans']) }));
+    const set = (a) => new Set(a);
+    const diff = (a, b) => a.filter((k) => !set(b).has(k));
+    ok(!diff(r.en, r.ru).length && !diff(r.ru, r.en).length, 'RU/EN key parity: missing in ru ' + diff(r.en, r.ru) + ' / in en ' + diff(r.ru, r.en));
+    ok(!diff(r.en, r.zt).length && !diff(r.en, r.zs).length, 'zh key parity: ' + diff(r.en, r.zt) + ' ' + diff(r.en, r.zs));
+    const used = new Set([...html.matchAll(/data-i18n(?:-placeholder|-aria)?="([a-z_]+)"/g)].map((m) => m[1]).concat([...src.matchAll(/\bt\("([a-z_]+)"/g)].map((m) => m[1])));
+    ['wm_', 'ws_', 'wr_', 'we_', 'srp_st_', 'srp_k_', 'status_'].forEach(() => {});
+    const missing = [...used].filter((k) => !r.ru.includes(k));
+    ok(!missing.length, 'keys used but not in ru: ' + missing);
+    const dyn = { wm_: ['inotify', 'degraded', 'error', 'starting', 'stopped', 'missing'], ws_: ['active', 'ancestor', 'lost'], wr_: ['initial', 'applied', 'unchanged', 'error', 'none'],
+      we_: ['io', 'permission', 'too_large', 'not_utf8', 'nul', 'malformed', 'bad_package', 'bad_value', 'packages_list', 'inotify_init', 'watch_add', 'poll', 'read'],
+      srp_st_: ['off', 'unsupported_device', 'unknown', 'conflicting', 'waiting_boot', 'dry_run', 'already_ok', 'applied', 'partial', 'error', 'error_no_resetprop', 'busy', 'none'],
+      srp_k_: ['already_ok', 'skipped_absent', 'would_set', 'applied', 'error_read_mismatch', 'error_write'] };
+    const dmiss = Object.keys(dyn).flatMap((pre) => dyn[pre].map((c) => pre + c)).filter((k) => !r.ru.includes(k));
+    ok(!dmiss.length, 'dynamic status keys missing in ru: ' + dmiss);
+    ok(!/setInterval\s*\(/.test(src), 'setInterval in script.js');
+    ok(!/NyaZygisk|nkbe\.top/i.test(html + css) && !/NyaZygisk|nkbe\.top/.test(src.replace(/nyazygisk\.lang/g, '')), 'foreign branding or URL in the WebUI');
+    ok(/<html lang="ru">/.test(html) && /<title>KriZygisk<\/title>/.test(html) && /content="#000000"/.test(html), 'lang/title/theme-color');
+    await p.context().close();
+  }
+
+  // ---- language choice
+  for (const [name, opt, want] of [
+    ['default (en-US system)', { navLang: 'en-US' }, 'ru'], ['ru-RU system', { navLang: 'ru-RU' }, 'ru'], ['ru system', { navLang: 'ru' }, 'ru'],
+    ['zh-CN system', { navLang: 'zh-CN' }, 'zh-Hans'], ['saved en', { storage: { 'krizygisk.lang': 'en' } }, 'en'],
+    ['legacy NyaZygisk choice', { storage: { 'nyazygisk.lang': 'zh-Hant' } }, 'zh-Hant'], ['saved wins over legacy', { storage: { 'krizygisk.lang': 'ru', 'nyazygisk.lang': 'en' } }, 'ru'],
+    ['bogus saved value', { storage: { 'krizygisk.lang': '<x>' }, navLang: 'en-GB' }, 'ru']]) {
+    const { p, ctx } = await open(browser, opt);
+    const r = await p.evaluate(() => ({ lang: document.documentElement.lang, cur: currentLang, pressed: document.querySelector('#lang-select [aria-pressed="true"]').dataset.lang }));
+    ok(r.lang === want && r.cur === want && r.pressed === want, `language ${name}: ${JSON.stringify(r)}`);
+    await ctx.close();
+  }
+  {
+    const { p, ctx } = await open(browser);
+    await p.click('#lang-select [data-lang="en"]');
+    const r = await p.evaluate(() => ({ lang: document.documentElement.lang, saved: localStorage.getItem('krizygisk.lang'), hero: document.getElementById('hero-title').textContent }));
+    ok(r.lang === 'en' && r.saved === 'en' && r.hero === 'All systems working', 'switch to EN updates lang, storage and text ' + JSON.stringify(r));
+    await ctx.close();
+  }
+
+  // ---- no stray English/Chinese in RU
+  {
+    const { p, ctx } = await open(browser, { wait: 500 });
+    const allow = /^(bit|root|KriZygisk|Zygisk|Zygote|ZN|Root|KernelSU|ABI|SDK|Android|PLT|YukiPLT|ByteHook|LSPlt|DenyList|UID|inotify|resetprop|OnePlus|ColorOS|config\.prop|spoof\.prop|packages\.list|UTF|NUL|RU|EN|ro\.[a-z_.]+|ksud|LSPosed|ZN Module|Developers|someone|Riru|module|surfaceflinger|arm64|android15|gabcdef|kri|abc1234|release|com\.[a-z_.]+|org\.[a-z_.]+)$/;
+    const bad = await p.evaluate((allowSrc) => {
+      const allowRe = new RegExp(allowSrc);
+      const out = [];
+      const walk = (root) => {
+        const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        for (let n = w.nextNode(); n; n = w.nextNode()) {
+          const el = n.parentElement; if (!el || el.closest('[hidden]') || el.closest('#lang-select') || el.closest('script,style') || el.closest('.mono,.module-name,.module-desc,.module-version,.app-pkg,.app-label,.subtitle,.tile-value')) continue;
+          (n.nodeValue.match(/[A-Za-z][A-Za-z0-9_.\-]{2,}/g) || []).map((wd) => wd.replace(/[.\-]+$/, '')).forEach((wd) => { if (!allowRe.test(wd)) out.push(wd); });
+          if (/[一-鿿]/.test(n.nodeValue)) out.push('CJK:' + n.nodeValue.trim());
+        }
+        document.querySelectorAll('[aria-label],[placeholder]').forEach((e) => { const v = (e.getAttribute('aria-label') || '') + ' ' + (e.getAttribute('placeholder') || ''); (v.match(/[A-Za-z]{3,}/g) || []).forEach((wd) => { if (!allowRe.test(wd)) out.push('attr:' + wd); }); });
+      };
+      walk(document.body);
+      document.querySelector('[data-tab="apps"]').click();
+      walk(document.body);
+      return out;
+    }, allow.source);
+    ok(!bad.length, 'hardcoded non-Russian words in the RU UI: ' + [...new Set(bad)].join(', '));
+    await ctx.close();
+  }
+
+  // ---- layout matrix
+  let cases = 0;
+  for (const scheme of ['dark', 'light']) for (const lang of ['ru', 'en']) for (const width of [320, 360, 390, 412, 560]) for (const fs of [1, 1.3]) {
+    if (scheme === 'light' && (fs !== 1 || width === 390)) continue;
+    const { p, ctx, errs } = await open(browser, { scheme, width, height: 800, storage: { 'krizygisk.lang': lang }, wait: 400 });
+    cases++;
+    for (const tab of ['overview', 'apps']) {
+      const r = await p.evaluate(async ({ tab, fs }) => {
+        if (fs !== 1) document.documentElement.style.fontSize = (15 * fs) + 'px', document.body.style.fontSize = (15 * fs) + 'px';
+        setTab(tab); await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+        const o = { overflow: document.documentElement.scrollWidth > innerWidth + 1, small: [], spill: [] };
+        document.querySelectorAll('.view:not([hidden]) button, .tabbar button, .icon-button, .view:not([hidden]) .toggle-row').forEach((b) => { const r = b.getBoundingClientRect(); if (r.width && r.height < 43.5) o.small.push((b.id || b.dataset.lang || b.dataset.engine || b.dataset.filter || b.className) + ':' + r.height.toFixed(0)); });
+        document.querySelectorAll('.view:not([hidden]) .card, .view:not([hidden]) .hero').forEach((c) => { const cr = c.getBoundingClientRect(); c.querySelectorAll('*').forEach((e) => { const r = e.getBoundingClientRect(); if (r.width && (r.right > cr.right + 1 || r.left < cr.left - 1)) o.spill.push(e.className || e.tagName); }); });
+        return o;
+      }, { tab, fs });
+      ok(!r.overflow, `page overflow ${scheme} ${lang} ${width} fs${fs} ${tab}`);
+      ok(!r.small.length, `touch target < 44px ${scheme} ${lang} ${width} fs${fs} ${tab}: ${r.small.slice(0, 5)}`);
+      ok(!r.spill.length, `element outside its card ${scheme} ${lang} ${width} fs${fs} ${tab}: ${[...new Set(r.spill)].slice(0, 5)}`);
+    }
+    ok(!errs.length, 'page errors ' + errs);
+    if (SHOTS && fs === 1 && (width === 360 || width === 412)) {
+      await p.evaluate(() => setTab('overview'));
+      await p.screenshot({ path: `${SHOTS}/krz-${scheme}-${lang}-${width}-overview.png`, fullPage: true });
+      await p.evaluate(() => setTab('apps'));
+      await p.screenshot({ path: `${SHOTS}/krz-${scheme}-${lang}-${width}-apps.png`, fullPage: true });
+    }
+    await ctx.close();
+  }
+  console.log(`layout cases: ${cases} (x2 tabs)`);
+
+  // ---- AMOLED, reduced motion, focus, contrast
+  {
+    const { p, ctx } = await open(browser, { scheme: 'dark' });
+    const r = await p.evaluate(() => ({ body: getComputedStyle(document.body).backgroundColor, html: getComputedStyle(document.documentElement).backgroundColor, tab: getComputedStyle(document.querySelector('.tabbar')).backgroundColor, card: getComputedStyle(document.querySelector('.card')).backgroundColor, toastBlur: getComputedStyle(document.getElementById('toast')).backdropFilter }));
+    ok(r.body === 'rgb(0, 0, 0)' && r.html === 'rgb(0, 0, 0)' && r.tab === 'rgb(0, 0, 0)', 'AMOLED black page/tabbar ' + JSON.stringify(r));
+    ok(r.card !== 'rgb(0, 0, 0)' && r.toastBlur === 'none', 'cards a step above black, no blur ' + JSON.stringify(r));
+    await p.keyboard.press('Tab');
+    const f = await p.evaluate(() => { const e = document.activeElement; return { tag: e.tagName, outline: getComputedStyle(e).outlineStyle }; });
+    ok(f.outline !== 'none', 'keyboard focus ring ' + JSON.stringify(f));
+    await ctx.close();
+    const m = await open(browser, { motion: 'reduce' });
+    const anim = await m.p.evaluate(() => getComputedStyle(document.querySelector('.view')).animationName + '|' + getComputedStyle(document.querySelector('.switch')).transitionDuration);
+    ok(anim.startsWith('none|0s'), 'reduced motion ' + anim);
+    await m.ctx.close();
+    for (const scheme of ['dark', 'light']) {
+      const c = await open(browser, { scheme });
+      const res = await c.p.evaluate(() => {
+        const v = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+        const rgb = (h) => { h = h.replace('#', ''); return [0, 2, 4].map((i) => parseInt(h.substr(i, 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4))); };
+        const L = (h) => { const [r, g, b] = rgb(h); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+        const cr = (a, b) => { const x = L(v(a)), y = L(v(b)); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+        return [['--text', '--panel', 4.5], ['--text', '--bg', 4.5], ['--muted', '--panel', 4.5], ['--muted', '--bg', 4.5], ['--muted', '--sunk', 4.5], ['--good', '--panel', 4.5], ['--warn', '--panel', 4.5],
+          ['--bad', '--panel', 4.5], ['--accent-text', '--accent-soft', 4.5], ['--good', '--good-bg', 4.5], ['--warn', '--warn-bg', 4.5], ['--bad', '--bad-bg', 4.5], ['--on-accent', '--accent', 4.5], ['--accent', '--bg', 3]]
+          .map(([a, b, need]) => [a + '/' + b, +cr(a, b).toFixed(2), need]);
+      });
+      res.forEach(([pair, ratio, need]) => ok(ratio >= need, `contrast ${scheme} ${pair} ${ratio} < ${need}`));
+      if (scheme === 'dark') console.log('contrast dark: ' + res.map((x) => x[0] + ' ' + x[1]).join(', '));
+      await c.ctx.close();
+    }
+  }
+
+  // ---- watcher and safe resetprop rendering, hostile values, actions
+  {
+    const hostile = 'state=applied\napplied=<img src=x onerror=alert(1)>\nalready_ok=1\nskipped_absent=0\nerrors=0\nkey.ro.debuggable=applied:0\nkey.ro.secure=<b>x</b>\nkey.ro.build.type=applied:user\nkey.persist.x=applied:1\nlegacy_spoof_prop=absent\n';
+    const { p, ctx } = await open(browser, { status: { srp: hostile, watch: 'watcher_mode=<script>x</script>\nlast_result=error\nlast_error=malformed\nreload_total=9\n' }, wait: 500 });
+    const r = await p.evaluate(() => ({ state: document.getElementById('v-srp-state').textContent, counts: document.getElementById('v-srp-counts').textContent,
+      keys: [...document.querySelectorAll('#srp-keys li')].map((l) => l.textContent), imgs: document.querySelectorAll('#srp-keys img, .card img').length,
+      mode: document.getElementById('v-watch-mode').textContent, last: document.getElementById('v-watch-last').textContent }));
+    ok(r.imgs === 0 && !/[<>]/.test(r.counts + r.keys.join('') + r.mode), 'hostile status values inert ' + JSON.stringify(r));
+    ok(r.keys.length === 1 && /ro\.debuggable/.test(r.keys[0]) && !r.keys.join('').includes('ro.build') && !r.keys.join('').includes('persist'), 'only allowlisted keys shown ' + JSON.stringify(r.keys));
+    ok(/Отклонено/.test(r.last) && /повреждённая строка/.test(r.last), 'watcher error shown with the kept list ' + r.last);
+    await ctx.close();
+  }
+  for (const [name, srp, wantState, notState] of [
+    ['all already ok', SRP_OK, 'Всё уже в норме: ничего не изменено', 'Применено'],
+    ['applied', SRP_OK.replace('state=already_ok', 'state=applied').replace('applied=0', 'applied=2'), 'Применено', 'Всё уже в норме'],
+    ['partial', SRP_OK.replace('state=already_ok', 'state=partial'), 'Применено частично: есть ошибки', 'Применено\u0000'],
+    ['unsupported', 'state=unsupported_device\napplied=0\nalready_ok=0\nskipped_absent=0\nerrors=0\n', 'Устройство не OnePlus: ничего не меняется', 'Применено'],
+    ['none', '', 'Ещё не запускалось', 'Применено']]) {
+    const { p, ctx } = await open(browser, { status: { srp }, wait: 400 });
+    const s = await p.evaluate(() => document.getElementById('v-srp-state').textContent);
+    ok(s === wantState && s !== notState, `srp state ${name}: ${s}`);
+    await ctx.close();
+  }
+  {
+    const { p, ctx } = await open(browser, { wait: 400 });
+    let r = await p.evaluate(() => ({ off: document.getElementById('safe-resetprop').checked, disabled: document.getElementById('btn-srp-apply').disabled }));
+    ok(!r.off && r.disabled, 'switch OFF by default and manual apply disabled ' + JSON.stringify(r));
+    await p.click('#btn-srp-dry'); await p.waitForTimeout(200);
+    let cmds = await p.evaluate(() => window.__cmds.filter((c) => /safe-resetprop\.sh/.test(c)));
+    ok(cmds.length === 1 && cmds[0] === 'sh /data/adb/modules/zygisksu/safe-resetprop.sh dry-run', 'dry-run command ' + cmds);
+    await p.click('label[for="safe-resetprop"]'); await p.waitForTimeout(200);
+    cmds = await p.evaluate(() => window.__cmds.filter((c) => /safe_resetprop=1/.test(c)));
+    ok(cmds.length === 1 && /config\.prop\.tmp/.test(cmds[0]) && /mv \/data\/system_de\/nyazygisk\/config\.prop\.tmp/.test(cmds[0]), 'switch writes safe_resetprop=1 atomically');
+    await p.click('#btn-srp-apply'); await p.waitForTimeout(100);
+    r = await p.evaluate(() => ({ shown: !document.getElementById('srp-confirm').hidden, ran: window.__cmds.some((c) => /apply --confirm/.test(c)) }));
+    ok(r.shown && !r.ran, 'apply asks first, runs nothing yet ' + JSON.stringify(r));
+    await p.click('#btn-srp-cancel'); await p.waitForTimeout(100);
+    ok(await p.evaluate(() => document.getElementById('srp-confirm').hidden && !window.__cmds.some((c) => /apply --confirm/.test(c))), 'cancel runs nothing');
+    await p.click('#btn-srp-apply'); await p.click('#btn-srp-confirm'); await p.waitForTimeout(200);
+    cmds = await p.evaluate(() => window.__cmds.filter((c) => /apply --confirm/.test(c)));
+    ok(cmds.length === 1 && cmds[0] === 'sh /data/adb/modules/zygisksu/safe-resetprop.sh apply --confirm', 'confirmed apply runs once ' + cmds);
+    // no background work: no timer after the page settled
+    const t0 = await p.evaluate(() => window.__timers); const n0 = await p.evaluate(() => window.__cmds.length);
+    await p.waitForTimeout(3000);
+    const t1 = await p.evaluate(() => window.__timers); const n1 = await p.evaluate(() => window.__cmds.length);
+    ok(n1 === n0 && t1 - t0 <= 1, `idle page: commands ${n0}->${n1}, timers ${t0}->${t1}`);
+    await ctx.close();
+  }
+  // ---- loading, error, empty states
+  {
+    const a = await open(browser, { hang: true, wait: 300 });
+    ok(await a.p.evaluate(() => document.getElementById('v-watch-mode').textContent.length > 0 && document.getElementById('btn-reload').disabled), 'loading state');
+    await a.ctx.close();
+    const b = await open(browser, { noBridge: true, wait: 300 });
+    ok(await b.p.evaluate(() => /Не найден поддерживаемый мост/.test(document.getElementById('toast').textContent) && document.getElementById('v-srp-state').textContent === 'Ещё не запускалось'), 'no bridge: error toast and neutral states');
+    await b.ctx.close();
+    const c = await open(browser, { apps: '---UIDS---\n', status: { modules: '', prop: PROP.replace(/modules_list=.*\n/, ''), watch: '' }, wait: 400 });
+    const e = await c.p.evaluate(() => { setTab('apps'); return { apps: document.getElementById('app-list').textContent.trim(), mods: document.getElementById('module-list').textContent.trim(), watch: document.getElementById('v-watch-mode').textContent }; });
+    ok(e.apps === 'Нет пользовательских приложений' && e.mods === 'Нет активных модулей Zygisk' && /Статуса пока нет/.test(e.watch), 'empty states ' + JSON.stringify(e));
+    await c.ctx.close();
+  }
+  await browser.close();
+  console.log(`webui: ${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

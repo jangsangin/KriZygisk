@@ -199,7 +199,7 @@ static bool execute_remote_injection(int pid, struct user_regs_struct &regs, con
          start_addr, block_size, major(lib_dev), minor(lib_dev), (unsigned long) lib_inode);
 
     // Remotely call our entry(start_addr, block_size, path) function
-    LOGI("calling the injector's entry function to initialize NyaZygisk");
+    LOGI("calling the injector's entry function to initialize KriZygisk");
     args.clear();
     args.push_back((uintptr_t) start_addr);
     args.push_back(block_size);
@@ -850,7 +850,7 @@ bool trace_target(int pid, TraceMode mode) {
     // 1. Try SEIZE (Modern, robust handling of group stops)
     int seize_errno = 0;
     if (trace_with_seize(pid, mode, &seize_errno)) {
-        LOGI("successfully detached from %d (via SEIZE), NyaZygisk active", pid);
+        LOGI("successfully detached from %d (via SEIZE), KriZygisk active", pid);
         return true;
     }
 
@@ -861,7 +861,7 @@ bool trace_target(int pid, TraceMode mode) {
         LOGW("PTRACE_SEIZE failed with EIO, attempting fallback to PTRACE_ATTACH");
 
         if (trace_with_attach(pid, mode)) {
-            LOGI("successfully detached from %d (via ATTACH), NyaZygisk active", pid);
+            LOGI("successfully detached from %d (via ATTACH), KriZygisk active", pid);
             return true;
         }
     } else if (seize_errno != 0) {

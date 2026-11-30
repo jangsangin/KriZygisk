@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="ru">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F1F2F4">
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0E1013">
-  <title>NyaZygisk</title>
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">
+  <title>KriZygisk</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -16,7 +16,7 @@
           <svg viewBox="0 0 24 24"><path d="M4 20V8l3-4 3 4h4l3-4 3 4v12z"/><path d="M9 13h.01"/><path d="M15 13h.01"/></svg>
         </div>
         <div class="brand-text">
-          <h1 class="title">NyaZygisk</h1>
+          <h1 class="title">KriZygisk</h1>
           <span class="subtitle mono" id="v-subtitle">-</span>
         </div>
       </div>
@@ -121,11 +121,54 @@
         <div class="setting-row">
           <span class="strong" id="lang-label" data-i18n="language">Language</span>
           <div class="segmented" id="lang-select" role="group" aria-labelledby="lang-label">
-            <button type="button" data-lang="en">EN</button>
-            <button type="button" data-lang="zh-Hant">繁中</button>
-            <button type="button" data-lang="zh-Hans">简中</button>
+            <button type="button" data-lang="ru" lang="ru">RU</button>
+            <button type="button" data-lang="en" lang="en">EN</button>
+            <button type="button" data-lang="zh-Hant" lang="zh-Hant">繁中</button>
+            <button type="button" data-lang="zh-Hans" lang="zh-Hans">简中</button>
           </div>
         </div>
+      </section>
+
+      <section class="card" aria-labelledby="h-srp">
+        <h2 class="card-title" id="h-srp" data-i18n="srp_title">Safe resetprop for OnePlus</h2>
+        <label class="toggle-row" for="safe-resetprop">
+          <span class="toggle-text">
+            <span class="strong" data-i18n="srp_switch">Apply after every boot</span>
+            <span class="hint" data-i18n="srp_hint">Only the allowed safe properties, and only on a supported OnePlus. Off by default.</span>
+          </span>
+          <input id="safe-resetprop" type="checkbox" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+        <div class="kv">
+          <div class="kv-row"><span class="label" data-i18n="srp_state">State</span><span class="kv-value" id="v-srp-state">-</span></div>
+          <div class="kv-row"><span class="label" data-i18n="srp_counts">Result</span><span class="kv-value" id="v-srp-counts">-</span></div>
+        </div>
+        <ul class="key-list" id="srp-keys"></ul>
+        <p class="hint note" id="v-srp-legacy" hidden></p>
+        <p class="hint note" data-i18n="srp_not_hiding">This does not hide root, Zygisk or an unlocked bootloader and does not pass attestation.</p>
+        <div class="actions">
+          <button type="button" class="button" id="btn-srp-dry" data-i18n="srp_dry">Preview</button>
+          <button type="button" class="button primary" id="btn-srp-apply" data-i18n="srp_apply">Apply now</button>
+        </div>
+        <div class="confirm" id="srp-confirm" role="alertdialog" aria-labelledby="srp-confirm-text" hidden>
+          <p id="srp-confirm-text" data-i18n="srp_confirm">Only the allowed properties will be changed, and only on a supported OnePlus. Continue?</p>
+          <div class="actions">
+            <button type="button" class="button" id="btn-srp-cancel" data-i18n="cancel">Cancel</button>
+            <button type="button" class="button primary" id="btn-srp-confirm" data-i18n="srp_apply_confirm">Apply</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="h-watch">
+        <h2 class="card-title" id="h-watch" data-i18n="watch_title">config.prop watcher</h2>
+        <div class="kv">
+          <div class="kv-row"><span class="label" data-i18n="watch_mode">Mode</span><span class="kv-value" id="v-watch-mode">-</span></div>
+          <div class="kv-row"><span class="label" data-i18n="watch_state">Watch</span><span class="kv-value" id="v-watch-state">-</span></div>
+          <div class="kv-row"><span class="label" data-i18n="watch_last">Last reload</span><span class="kv-value" id="v-watch-last">-</span></div>
+          <div class="kv-row"><span class="label" data-i18n="watch_reloads">Reloads</span><span class="kv-value" id="v-watch-reloads">-</span></div>
+          <div class="kv-row"><span class="label" data-i18n="watch_events">Events</span><span class="kv-value" id="v-watch-events">-</span></div>
+        </div>
+        <p class="hint note" data-i18n="watch_hint">Updated when the page opens and when you tap Reload; nothing runs in the background.</p>
       </section>
     </div>
 

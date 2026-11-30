@@ -93,8 +93,11 @@ jobs:
         if: success()
         id: prepare_artifacts
         run: |
-          RELEASE_ZIP=$(find module/build/outputs/release -type f -name 'NyaZygisk-v*-release.zip')
-          DEBUG_ZIP=$(find module/build/outputs/release -type f -name 'NyaZygisk-v*-debug.zip')
+          RELEASE_ZIP=$(find module/build/outputs/release -type f -name 'KriZygisk-v*-release.zip')
+          DEBUG_ZIP=$(find module/build/outputs/release -type f -name 'KriZygisk-v*-debug.zip')
+          # Exactly one of each: a stale or missing ZIP must fail here, not upload the wrong file.
+          [ "$(printf '%s\n' "$RELEASE_ZIP" | grep -c .)" = 1 ] && [ "$(printf '%s\n' "$DEBUG_ZIP" | grep -c .)" = 1 ] || { echo "::error::expected one KriZygisk release and one debug ZIP"; exit 1; }
+          (cd "$(dirname "$RELEASE_ZIP")" && sha256sum -c "$(basename "$RELEASE_ZIP").sha256" && sha256sum -c "$(basename "$DEBUG_ZIP").sha256")
 
           RELEASE_NAME=$(basename "$RELEASE_ZIP" .zip)
           DEBUG_NAME=$(basename "$DEBUG_ZIP" .zip)
@@ -119,6 +122,12 @@ jobs:
           name: ${{ steps.prepare_artifacts.outputs.DEBUG_NAME }}
           path: debug-artifact/
 
+      - name: Upload ZIP checksums
+        uses: actions/upload-artifact@v4
+        with:
+          name: KriZygisk-sha256
+          path: module/build/outputs/release/*.sha256
+
       - name: Upload Release Symbols
         uses: actions/upload-artifact@v4
         with:
@@ -138,7 +147,7 @@ jobs:
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           TG_THREAD_ID: ${{ secrets.TG_THREAD_ID }}
           RELEASE_ZIP: ${{ steps.prepare_artifacts.outputs.RELEASE_ZIP }}
-          TITLE: NyaZygisk
+          TITLE: KriZygisk
           VERSION: ${{ github.run_number }}
           BRANCH: ${{ github.ref_name }}
           COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}

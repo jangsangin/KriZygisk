@@ -24,26 +24,37 @@
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
+/* KriZygisk: AMOLED dark theme. The page, the tab bar and the browser chrome are true black;
+ * cards are a step above it with a thin border so the hierarchy stays readable. Every surface is
+ * opaque (no blur, no glow, no animated background). The light theme below is unchanged. */
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0E1013;
-    --panel: #171A1F;
-    --sunk: #1F232A;
-    --segment: #1F232A;
-    --text: #E8EAED;
-    --muted: #A0A7B2;
-    --line: #272B33;
+    --bg: #000000;
+    --panel: #0A0C0F;
+    --sunk: #12151A;
+    --segment: #12151A;
+    --text: #ECEEF1;
+    --muted: #A3AAB5;
+    --line: #262B33;
     --accent: #8EA9FF;
-    --on-accent: #0E1013;
-    --accent-soft: #1E2740;
-    --accent-text: #AFC2FF;
-    --good: #6FD394;
-    --good-bg: #12251A;
+    --on-accent: #000000;
+    --accent-soft: #18223A;
+    --accent-text: #B3C5FF;
+    --good: #72D898;
+    --good-bg: #0D1F14;
     --warn: #F2B366;
-    --warn-bg: #2B2011;
-    --bad: #FF9A90;
-    --bad-bg: #2E1614;
-    --toast: rgba(31, 35, 42, 0.94);
+    --warn-bg: #241A0C;
+    --bad: #FF9E94;
+    --bad-bg: #2A1110;
+    --toast: #0A0C0F;
+  }
+  html,
+  body {
+    background: #000000;
+  }
+  ::selection {
+    background: #2D3E6E;
+    color: #FFFFFF;
   }
 }
 
@@ -460,6 +471,16 @@ svg {
   gap: 16px;
 }
 
+.setting-row {
+  flex-wrap: wrap;
+  row-gap: 8px;
+  padding: 8px 0;
+}
+
+.setting-row > .segmented {
+  margin-left: auto;
+}
+
 .setting-row.stacked {
   flex-direction: column;
   align-items: stretch;
@@ -575,7 +596,7 @@ svg {
 
 .segmented button {
   min-width: 48px;
-  height: 38px;
+  height: 44px;
   padding: 0 10px;
   border: 0;
   border-radius: 9px;
@@ -598,6 +619,125 @@ svg {
 .tabbar button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* Key/value rows, key list, actions (watcher and safe resetprop cards) */
+
+.kv {
+  border-radius: 14px;
+  background: var(--sunk);
+  padding: 2px 14px;
+  margin-top: 8px;
+}
+
+.kv-row {
+  min-height: 44px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 12px;
+  row-gap: 2px;
+  padding: 6px 0;
+}
+
+.kv-row + .kv-row {
+  border-top: 1px solid var(--line);
+}
+
+.kv-value {
+  font-size: 14px;
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  margin-left: auto;
+}
+
+.kv-value[data-tone="good"] { color: var(--good); }
+.kv-value[data-tone="warn"] { color: var(--warn); }
+.kv-value[data-tone="bad"] { color: var(--bad); }
+
+.key-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.key-list:empty {
+  display: none;
+}
+
+.key-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+  color: var(--muted);
+}
+
+.key-list li .mono {
+  color: var(--text);
+}
+
+.note {
+  margin: 10px 0 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.button {
+  min-height: 44px;
+  flex: 1 1 auto;
+  padding: 8px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--sunk);
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.confirm {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--warn);
+  background: var(--warn-bg);
+}
+
+.confirm p {
+  margin: 0;
+  font-size: 14px;
+}
+
+.confirm[hidden] {
+  display: none;
 }
 
 /* App exclusion */
@@ -766,8 +906,6 @@ svg {
   padding: 12px 20px;
   border-radius: 999px;
   background: var(--toast);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--line);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
   font-size: 14px;
@@ -804,5 +942,12 @@ svg {
   *::after {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* AMOLED: the tab bar is true black too (declared after its base rule so it wins). */
+@media (prefers-color-scheme: dark) {
+  .tabbar {
+    background: #000000;
   }
 }

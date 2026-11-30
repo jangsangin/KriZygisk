@@ -79,7 +79,7 @@ bool monitor_is_running() {
 
 // The main entry point for the monitoring process.
 void init_monitor() {
-    LOGI("NyaZygisk %s", ZKSU_VERSION);
+    LOGI("KriZygisk %s", ZKSU_VERSION);
 
     // Exactly one monitor may exist: two would both seize init and race over the same
     // control socket and status file. Checking here, before prepare_environment(), keeps
@@ -311,7 +311,7 @@ bool wait_for_monitor() {
 }
 
 static void print_usage(const char *tool_name) {
-    fprintf(stderr, "NyaZygisk Tracer %s\n", ZKSU_VERSION);
+    fprintf(stderr, "KriZygisk Tracer %s\n", ZKSU_VERSION);
     fprintf(stderr,
             "usage: %s monitor | trace <pid> [--spawn | --standalone | --system_server] | ctl "
             "<start|stop|exit|rearm|wait> | stage "
@@ -469,6 +469,6 @@ static int handle_ctl(int argc, char **argv) {
  * Prints the tool's version number to standard output.
  */
 static int handle_version() {
-    printf("NyaZygisk Tracer %s\n", ZKSU_VERSION);
+    printf("KriZygisk Tracer %s\n", ZKSU_VERSION);
     return EXIT_SUCCESS;
 }

@@ -16,7 +16,8 @@
   <img src="https://img.shields.io/badge/ZYGISK_API-v5-16a34a?style=for-the-badge" alt="Zygisk API v5">
   <img src="https://img.shields.io/badge/ZYGISK_NEXT_API-v4-0f766e?style=for-the-badge" alt="Zygisk Next API v4">
   <img src="https://img.shields.io/badge/CONFIG-EVENT--DRIVEN-0ea5e9?style=for-the-badge" alt="Event-driven config">
-  <img src="https://img.shields.io/badge/WEBUI-RU_%2F_AMOLED-f59e0b?style=for-the-badge" alt="Russian AMOLED WebUI">
+  <img src="https://img.shields.io/badge/WEBUI-RU_%2F_AMOLED_%2F_GLASS-f59e0b?style=for-the-badge" alt="Russian WebUI: AMOLED, light, Liquid Glass">
+  <img src="https://img.shields.io/badge/PLT_HOOKS-HOST--TESTED-7c3aed?style=for-the-badge" alt="Host-tested PLT hooks">
   <img src="https://img.shields.io/badge/LICENSE-GPL--3.0-dc2626?style=for-the-badge" alt="GPL-3.0">
 </p>
 
@@ -42,6 +43,10 @@ It keeps everything its base already does: NyaZygisk's ZN API support and trace 
 > 🧾 **Honest.** A bad config never wipes your exclusion list. The WebUI shows the real state of the watcher, including when it is degraded.
 >
 > 🛡 **No hidden spoofing.** Nothing rewrites system properties behind your back.
+>
+> 🪝 **Sturdier PLT hooks.** ZN modules hook the library they asked for, get an original that works from the first call, and leave nothing behind after the last unhook.
+>
+> 🤝 **Built for ASB.** AutoSystemBoost recognises KriZygisk exactly, and KriZygisk's WebUI shows ASB right on the device card.
 
 ## ✨ Highlights
 
@@ -53,9 +58,29 @@ It keeps everything its base already does: NyaZygisk's ZN API support and trace 
 | 🧾 **Transactional reloads** | Size-bounded, validated reads. The last-known-good list survives a broken or half-written file, and a generation guard keeps stale answers out of the flag cache. |
 | 🟢 **Status at a glance** | The module card shows `[🟢 KriZygisk · 🛰️ Monitor ✅ · 🧬 Zygote 64-bit ✅]`. In the WebUI you also see the watcher mode, reload counters and the last error code. |
 | 🧪 **Safe resetprop for OnePlus** | Opt-in, **off by default**. Four allowlisted properties only, a OnePlus device gate and a boot gate. Nothing is ever created or rewritten without need. |
-| 🎨 **WebUI** | Russian by default (English and Chinese selectable). Dark AMOLED, light and **Liquid Glass** themes in ASB green, drawn edge to edge, 44 px touch targets, no background refresh. |
+| 🪝 **PLT hooks for ZN modules** | Each loaded library is its own target, even two libraries inside one APK. A reload after `dlclose` is detected. `*original` is callable as soon as it is handed out. Packed `DT_ANDROID_REL(A)` imports are found. Host tests with ASan/UBSan back every fix. |
+| 🎨 **WebUI** | ASB look: capsule switches, mint-to-cyan accents, glass-like cards. Dark AMOLED, light and **Liquid Glass** themes, drawn edge to edge. Russian by default (English and Chinese selectable), 44 px touch targets, no background refresh. |
+| 🤝 **ASB integration** | A documented read-only status interface for AutoSystemBoost, and an ASB tile on KriZygisk's device card: version, state and whether ASB's Zygisk part is installed. |
 | 🛡 **Fail-safe install** | One Zygisk at a time: the installer stops, and changes nothing, when another implementation is enabled. |
 | 📱 **Platforms** | KernelSU (including LKM late-load and emulated soft reboot), APatch, Magisk · `arm64-v8a`, `armeabi-v7a`, `x86_64`, `riscv64` · Android 7.1+ · HyperOS `hyos_spawner`. |
+
+## 🆕 What KriZygisk changes
+
+Everything NyaZygisk does stays. On top of it:
+
+| | NyaZygisk | **KriZygisk** |
+|:---|:---|:---|
+| 📂 Exclusion changes | `stat()` once a second | **inotify**, blocking `poll()`, no timer |
+| 🧾 Broken `config.prop` | list can be lost | **last-known-good kept**, generation-guarded cache |
+| 🏷 System properties | whole `spoof.prop` applied at boot | **nothing by default**; opt-in safe resetprop for OnePlus |
+| 🪝 ZN PLT hooks | keyed by file only | **keyed by the loaded image**; reload-aware; original valid at once; LSPlt `a89012e` |
+| 🧹 After the last unhook | without execmem, LSPlt's GOT copy could stay mapped | **pages restored**, checked by a lifecycle self-test |
+| 🛡 Install | — | **stops** if another Zygisk is enabled, changes nothing |
+| 🎨 WebUI | Chinese/English, follows the system theme | **Russian first**, AMOLED / light / Liquid Glass, ASB style, edge to edge |
+| 🤝 AutoSystemBoost | recognised as NyaZygisk | **recognised as KriZygisk**, status interface, ASB tile in the WebUI |
+| 🪶 Launch logging | per-process logs in release | **debug-only** per-process logs; warnings and errors kept |
+
+The full list, with sources and tests, is in [UPSTREAM.md](UPSTREAM.md).
 
 ## 🆚 How it compares
 
@@ -90,7 +115,8 @@ The NyaZygisk column of the original comparison applies to KriZygisk as well. A 
 ## 🎛 WebUI
 
 - **Overview.** Monitor, Zygote and daemon state; root, ROM, kernel and ABI; active modules labelled `Zygisk` / `ZN` with their targets and companions.
-- **Theme.** The switch in the header: dark (AMOLED), light or Liquid Glass. The choice is remembered; until you pick one the page follows the system.
+- **ASB module.** On the device card: AutoSystemBoost's version and state (enabled, disabled, pending removal or not installed), and whether its Zygisk part is installed or parked. Read only.
+- **Theme.** The switch in the header: dark (AMOLED), light or Liquid Glass. The choice is remembered; until you pick one the page follows the system. Switches, accents and cards follow ASB's style.
 - **Settings.** Anonymous memory, custom linker, PLT hook engine and language. Settings are stored in `/data/system_de/nyazygisk/config.prop` and apply to apps started afterwards.
 - **App exclusion.** Search and filter. Apps that share a UID are grouped, and apps that need a restart are marked.
 - **config.prop watcher.** Mode (`inotify` / degraded), watch state, reloads and the last error.
@@ -104,6 +130,21 @@ Both are **off by default**.
 
 - **Anonymous memory** (`anonymous_memory=1`) turns module mappings in `/proc/self/maps` into anonymous ones. If the system UI fails to start or the card shows `🛰️ Monitor ❌`, turn it off first.
 - **Custom linker** (`custom_linker=1`) loads modules with the built-in ELF loader, so they never enter the system linker's solist. It falls back to the system linker when needed.
+
+## 🪝 PLT hooks for ZN modules
+
+ZN modules hook imports through `pltHook`. KriZygisk keeps YukiPLT as the default engine, with ByteHook and LSPlt selectable in the WebUI, and makes the chain manager around them stricter:
+
+| Case | Before | KriZygisk |
+|:---|:---|:---|
+| Two libraries in one APK | the second hook joined the first one's chain and its own GOT stayed unpatched | each load has its own chain |
+| Library unloaded and loaded again | a new hook attached to the stale chain and never ran | the stale chain is dropped without writing; the hook is installed |
+| Thread already inside a handler | could jump to a null original | the trampoline is filled before `*original` is published |
+| Image LSPlt cannot match | request stayed queued with a dead pointer | matched in the same call or refused |
+| Packed `DT_ANDROID_RELA` import | not found by LSPlt | found (LSPlt `a89012e`) |
+| Anonymous / custom-linker image | opaque failure | explicit "unsupported" |
+
+`loader/test/zn_hook_host` builds the real `zn_hook.cpp` with the real LSPlt and YukiPLT and runs 38 cases, plain and under ASan/UBSan. These are host tests, not a phone run. LSPlt's own two-`mremap` window during a first patch is a known upstream limit; YukiPLT, the default, has no such window.
 
 ## 🧪 Safe resetprop for OnePlus
 
@@ -131,6 +172,7 @@ KriZygisk is the Zygisk provider that [AutoSystemBoost](https://github.com/krili
 - **Recognised exactly.** ASB's provider registry knows `zygisksu` + `KriZygisk`, so its Zygisk libraries are unparked for it without guessing.
 - **Real runtime state.** ASB's device page and `asbdiag` read KriZygisk's documented status files and show running / partial / not running, the config watcher and safe resetprop. A file from a previous boot is reported as stale, not as current.
 - **Lighter on every app launch.** Per-process hook and ZN-plan logs are debug-only in release builds; warnings and errors are kept.
+- **ASB in KriZygisk's WebUI.** The device card shows whether ASB is installed and enabled, its version, and whether its Zygisk part is in place or parked. The link status itself is shown in ASB.
 
 Status interface (read-only, fixed codes only), in the work directory `/data/system_de/nyazygisk/`:
 

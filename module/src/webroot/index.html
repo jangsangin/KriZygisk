@@ -107,6 +107,11 @@
             <span class="tile-label" data-i18n="rom">System</span>
             <span class="tile-value" id="v-rom">-</span>
           </div>
+          <div class="tile wide tile-asb" id="t-asb">
+            <span class="tile-label" data-i18n="asb_module">ASB module</span>
+            <span class="tile-value" id="v-asb">-</span>
+            <span class="tile-sub" id="v-asb-sub"></span>
+          </div>
           <div class="tile wide">
             <span class="tile-label" data-i18n="kernel">Kernel</span>
             <span class="tile-value mono" id="v-kernel">-</span>
@@ -186,7 +191,6 @@
         </div>
         <ul class="key-list" id="srp-keys"></ul>
         <p class="hint note" id="v-srp-legacy" hidden></p>
-        <p class="hint note" data-i18n="srp_not_hiding">This does not hide root, Zygisk or an unlocked bootloader and does not pass attestation.</p>
         <div class="actions">
           <button type="button" class="button" id="btn-srp-dry" data-i18n="srp_dry">Preview</button>
           <button type="button" class="button primary" id="btn-srp-apply" data-i18n="srp_apply">Apply now</button>

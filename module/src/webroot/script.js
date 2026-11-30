@@ -8,6 +8,8 @@ const WATCH_STATUS_PATH = `${CONFIG_DIR}/watcher.status`;
 const SRP_STATUS_PATH = `${CONFIG_DIR}/safe-resetprop.status`;
 // The module directory follows the family id (zygisksu), which KriZygisk keeps.
 const MODULE_DIR = "/data/adb/modules/zygisksu";
+// AutoSystemBoost, read only: its module.prop version and the presence of its own marker files.
+const ASB_MODULE_DIR = "/data/adb/modules/AutoSystemBoost";
 const SRP_KEYS = ["ro.debuggable", "ro.secure", "ro.adb.secure", "ro.force.debuggable"];
 const SRP_STATES = new Set(["off", "unsupported_device", "unknown", "conflicting", "waiting_boot", "dry_run", "already_ok", "applied", "partial", "error", "error_no_resetprop", "busy"]);
 const MODULE_MARKER = "@@NZMOD@@ ";
@@ -33,6 +35,15 @@ const I18N = {
     daemon: "Демон",
     root: "Root",
     rom: "Система",
+    asb_module: "Модуль ASB",
+    asb_absent: "Не установлен",
+    asb_enabled: "Включён",
+    asb_disabled: "Выключен",
+    asb_remove: "Будет удалён после перезагрузки",
+    asb_zy_present: "Zygisk-часть ASB установлена; статус связи — в самом ASB",
+    asb_zy_parked: "Zygisk-часть ASB отложена (zygisk.off)",
+    asb_zy_absent: "Zygisk-часть ASB не установлена",
+    asb_hint_absent: "AutoSystemBoost — модуль оптимизации; KriZygisk служит для него провайдером Zygisk",
     kernel: "Ядро",
     sdk: "Android SDK",
     abi: "ABI",
@@ -95,7 +106,6 @@ const I18N = {
     srp_counts: "Итог",
     srp_counts_fmt: "Изменено {a} · уже в норме {o} · нет свойства {m} · ошибок {e}",
     srp_counts_dry: "Будет изменено {w} · уже в норме {o} · нет свойства {m} · ошибок {e}",
-    srp_not_hiding: "Это не скрывает root, Zygisk или разблокированный загрузчик и не помогает пройти аттестацию, проверки банков или античитов.",
     srp_dry: "Предпросмотр",
     srp_apply: "Применить сейчас",
     srp_apply_confirm: "Применить",
@@ -172,6 +182,15 @@ const I18N = {
     daemon: "Daemon",
     root: "Root",
     rom: "System",
+    asb_module: "ASB module",
+    asb_absent: "Not installed",
+    asb_enabled: "Enabled",
+    asb_disabled: "Disabled",
+    asb_remove: "Will be removed after reboot",
+    asb_zy_present: "ASB's Zygisk part is installed; its link status is shown in ASB",
+    asb_zy_parked: "ASB's Zygisk part is parked (zygisk.off)",
+    asb_zy_absent: "ASB's Zygisk part is not installed",
+    asb_hint_absent: "AutoSystemBoost is a tuning module; KriZygisk is its Zygisk provider",
     kernel: "Kernel",
     sdk: "Android SDK",
     abi: "ABI",
@@ -234,7 +253,6 @@ const I18N = {
     srp_counts: "Result",
     srp_counts_fmt: "Changed {a} · already fine {o} · missing {m} · errors {e}",
     srp_counts_dry: "Would change {w} · already fine {o} · missing {m} · errors {e}",
-    srp_not_hiding: "This does not hide root, Zygisk or an unlocked bootloader and does not pass attestation, banking or anti-cheat checks.",
     srp_dry: "Preview",
     srp_apply: "Apply now",
     srp_apply_confirm: "Apply",
@@ -311,6 +329,15 @@ const I18N = {
     daemon: "守護程序",
     root: "Root 方案",
     rom: "系統",
+    asb_module: "ASB 模組",
+    asb_absent: "未安裝",
+    asb_enabled: "已啟用",
+    asb_disabled: "已停用",
+    asb_remove: "重新開機後將移除",
+    asb_zy_present: "已安裝 ASB 的 Zygisk 部分；連線狀態請在 ASB 中查看",
+    asb_zy_parked: "ASB 的 Zygisk 部分已暫停 (zygisk.off)",
+    asb_zy_absent: "未安裝 ASB 的 Zygisk 部分",
+    asb_hint_absent: "AutoSystemBoost 是調校模組；KriZygisk 是它的 Zygisk 提供者",
     kernel: "核心",
     sdk: "Android SDK",
     abi: "ABI",
@@ -373,7 +400,6 @@ const I18N = {
     srp_counts: "結果",
     srp_counts_fmt: "已變更 {a} · 已正確 {o} · 不存在 {m} · 錯誤 {e}",
     srp_counts_dry: "將變更 {w} · 已正確 {o} · 不存在 {m} · 錯誤 {e}",
-    srp_not_hiding: "此功能不會隱藏 root、Zygisk 或已解鎖的引導程式，也不會讓認證、銀行或反作弊檢查通過。",
     srp_dry: "預覽",
     srp_apply: "立即套用",
     srp_apply_confirm: "套用",
@@ -450,6 +476,15 @@ const I18N = {
     daemon: "守护进程",
     root: "Root 方案",
     rom: "系统",
+    asb_module: "ASB 模块",
+    asb_absent: "未安装",
+    asb_enabled: "已启用",
+    asb_disabled: "已停用",
+    asb_remove: "重启后将移除",
+    asb_zy_present: "已安装 ASB 的 Zygisk 部分；连接状态请在 ASB 中查看",
+    asb_zy_parked: "ASB 的 Zygisk 部分已暂停 (zygisk.off)",
+    asb_zy_absent: "未安装 ASB 的 Zygisk 部分",
+    asb_hint_absent: "AutoSystemBoost 是调优模块；KriZygisk 是它的 Zygisk 提供者",
     kernel: "内核",
     sdk: "Android SDK",
     abi: "ABI",
@@ -512,7 +547,6 @@ const I18N = {
     srp_counts: "结果",
     srp_counts_fmt: "已更改 {a} · 已正确 {o} · 不存在 {m} · 错误 {e}",
     srp_counts_dry: "将更改 {w} · 已正确 {o} · 不存在 {m} · 错误 {e}",
-    srp_not_hiding: "此功能不会隐藏 root、Zygisk 或已解锁的引导程序，也不会让认证、银行或反作弊检查通过。",
     srp_dry: "预览",
     srp_apply: "立即应用",
     srp_apply_confirm: "应用",
@@ -929,6 +963,24 @@ function formatRootInfo(rootData, fallback) {
   return version ? `${name} ${version}` : name;
 }
 
+// AutoSystemBoost presence: version and state from its own module.prop and marker files.
+// Values go through textContent; the version is cut to a short, printable token.
+function renderAsb(asb) {
+  const tile = $("t-asb");
+  const installed = asb.installed === "1";
+  tile.classList.toggle("is-on", installed && asb.disabled !== "1" && asb.remove !== "1");
+  if (!installed) {
+    $("v-asb").textContent = t("asb_absent");
+    $("v-asb-sub").textContent = t("asb_hint_absent");
+    return;
+  }
+  const version = String(asb.version || "").replace(/[^\w .()+-]/g, "").slice(0, 32);
+  const state = asb.remove === "1" ? t("asb_remove") : asb.disabled === "1" ? t("asb_disabled") : t("asb_enabled");
+  $("v-asb").textContent = [version ? `AutoSystemBoost ${version}` : "AutoSystemBoost", state].join(" · ");
+  const zy = { present: "asb_zy_present", parked: "asb_zy_parked", absent: "asb_zy_absent" }[asb.zygisk];
+  $("v-asb-sub").textContent = zy ? t(zy) : "";
+}
+
 // Vendor skins report their version through their own properties; show whichever is set.
 function formatRomInfo(rom) {
   const oplus = rom["ro.build.version.oplusrom.display"] || rom["ro.build.version.oplusrom"];
@@ -1113,6 +1165,7 @@ function parseSectionOutput(stdout) {
     modules: decodeBase64Utf8(sections.MODULES || ""),
     watch: decodeBase64Utf8(sections.WATCH || ""),
     srp: decodeBase64Utf8(sections.SRP || ""),
+    asb: decodeBase64Utf8(sections.ASB || ""),
   };
 }
 
@@ -1152,6 +1205,21 @@ function unifiedStatusCommand() {
     '      v=$(getprop "$p")',
     '      [ -n "$v" ] && echo "$p=$v"',
     '    done',
+    '  } | base64',
+    '  echo "---ASB---"',
+    '  {',
+    `    a=${ASB_MODULE_DIR}`,
+    '    if [ -f "$a/module.prop" ]; then',
+    '      echo "installed=1"',
+    '      sed -n "s/^version=/version=/p;s/^versionCode=/version_code=/p" "$a/module.prop" | head -n 2',
+    '      [ -f "$a/disable" ] && echo "disabled=1"',
+    '      [ -f "$a/remove" ] && echo "remove=1"',
+    '      if [ -f "$a/zygisk/arm64-v8a.so" ] || [ -f "$a/zygisk/armeabi-v7a.so" ]; then echo "zygisk=present"',
+    '      elif [ -d "$a/zygisk.off" ]; then echo "zygisk=parked"',
+    '      else echo "zygisk=absent"; fi',
+    '    else',
+    '      echo "installed=0"',
+    '    fi',
     '  } | base64',
     '  echo "---CONFIG---"',
     `  base64 < ${CONFIG_PATH} 2>/dev/null`,
@@ -1234,6 +1302,7 @@ async function refresh(showSuccessToast) {
       data,
       root: parseProp(sections.root),
       rom: parseProp(sections.rom),
+      asb: parseProp(sections.asb),
       modules: mergeModules(parseModuleScan(sections.modules), parseDaemonModules(data)),
       watch: parseProp(sections.watch),
       srp: parseProp(sections.srp),
@@ -1287,6 +1356,7 @@ function renderOverview() {
   const romText = formatRomInfo(rom);
   $("v-rom").textContent = romText || "-";
   $("t-rom").hidden = !romText;
+  renderAsb(snapshot.asb || {});
   $("v-kernel").textContent = data.device_kernel || "-";
   $("v-sdk").textContent = data.device_sdk || "-";
   $("v-abi").textContent = data.device_abi || "-";
@@ -1317,6 +1387,9 @@ function renderFailure() {
   $("v-subtitle").textContent = "-";
   $("v-root").textContent = "-";
   $("v-kernel").textContent = "-";
+  $("v-asb").textContent = "-";
+  $("v-asb-sub").textContent = "";
+  $("t-asb").classList.remove("is-on");
   $("v-sdk").textContent = "-";
   $("v-abi").textContent = "-";
   $("l-zygote").textContent = t("zygote");

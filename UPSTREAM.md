@@ -55,6 +55,10 @@ upstream authors.
    (it requests KernelSU's `insets.css` and pads by `--window-inset-*` / `env()`), so the
    manager no longer paints a grey strip above it. The WebUI shows watcher and safe-resetprop
    status (refreshed only on open and on manual refresh).
+   - Styled after AutoSystemBoost's WebUI: capsule switches, mint-to-cyan accents, washed cards.
+   - The device card shows AutoSystemBoost (version, enabled/disabled/pending removal, and
+     whether its Zygisk part is installed or parked), read from its `module.prop` and marker
+     files only.
 
 7. **ASB integration and lighter launches.**
    - The status files in the work directory are a documented read-only interface:

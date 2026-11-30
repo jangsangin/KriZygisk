@@ -17,8 +17,8 @@ const SRP_OK = 'schema=1\nstate=already_ok\naction=boot\ndevice=oneplus\ncompat=
 const APPS = 'package:com.example.app\npackage:org.very.long.package.name.that.keeps.going.and.going.forever.app\npackage:com.shared.one\n---UIDS---\ncom.example.app 10123\norg.very.long.package.name.that.keeps.going.and.going.forever.app 10124\ncom.shared.one 10200\ncom.shared.two 10200\nandroid 1000\n';
 
 function statusOut(o) {
-  o = Object.assign({ prop: PROP, root: 'root=KernelSU\nversion_text=ksud 1.0.0\n', rom: 'ro.build.version.oplusrom.display=ColorOS 16.0\n', config: 'exclude_apps=com.example.app\n', modules: MODULES, watch: WATCH_OK, srp: SRP_OK }, o || {});
-  return ['PROP', 'ROOT', 'ROM', 'CONFIG', 'MODULES', 'WATCH', 'SRP'].map((k) => `---${k}---\n${o[k.toLowerCase()] ? b64(o[k.toLowerCase()]) : ''}`).join('\n') + '\n';
+  o = Object.assign({ prop: PROP, root: 'root=KernelSU\nversion_text=ksud 1.0.0\n', rom: 'ro.build.version.oplusrom.display=ColorOS 16.0\n', config: 'exclude_apps=com.example.app\n', modules: MODULES, watch: WATCH_OK, srp: SRP_OK, asb: '' }, o || {});
+  return ['PROP', 'ROOT', 'ROM', 'ASB', 'CONFIG', 'MODULES', 'WATCH', 'SRP'].map((k) => `---${k}---\n${o[k.toLowerCase()] ? b64(o[k.toLowerCase()]) : ''}`).join('\n') + '\n';
 }
 
 async function open(browser, opt) {
@@ -99,7 +99,7 @@ async function open(browser, opt) {
   // ---- no stray English/Chinese in RU
   {
     const { p, ctx } = await open(browser, { wait: 500 });
-    const allow = /^(bit|root|KriZygisk|Zygisk|Zygote|ZN|Root|KernelSU|ABI|SDK|Android|PLT|YukiPLT|ByteHook|LSPlt|Liquid|Glass|DenyList|UID|inotify|resetprop|OnePlus|ColorOS|config\.prop|spoof\.prop|packages\.list|UTF|NUL|RU|EN|ro\.[a-z_.]+|ksud|LSPosed|ZN Module|Developers|someone|Riru|module|surfaceflinger|arm64|android15|gabcdef|kri|abc1234|release|com\.[a-z_.]+|org\.[a-z_.]+)$/;
+    const allow = /^(bit|root|KriZygisk|Zygisk|Zygote|ZN|Root|KernelSU|ABI|SDK|Android|PLT|YukiPLT|ByteHook|LSPlt|Liquid|Glass|ASB|AutoSystemBoost|DenyList|UID|inotify|resetprop|OnePlus|ColorOS|config\.prop|spoof\.prop|packages\.list|UTF|NUL|RU|EN|ro\.[a-z_.]+|ksud|LSPosed|ZN Module|Developers|someone|Riru|module|surfaceflinger|arm64|android15|gabcdef|kri|abc1234|release|com\.[a-z_.]+|org\.[a-z_.]+)$/;
     const bad = await p.evaluate((allowSrc) => {
       const allowRe = new RegExp(allowSrc);
       const out = [];
@@ -228,6 +228,38 @@ async function open(browser, opt) {
       const g = await c.p.evaluate(() => { const h = document.querySelector('.header').getBoundingClientRect(); const t = document.getElementById('theme-toggle').getBoundingClientRect(); const rl = document.getElementById('btn-reload').getBoundingClientRect(); return { sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, inside: t.right <= h.right + 0.5 && rl.right <= h.right + 0.5 && t.right <= rl.left }; });
       ok(g.sw <= g.cw && g.inside, `header fits at ${w}px with the switch ` + JSON.stringify(g));
       if (SHOTS && w === 360) await c.p.screenshot({ path: path.join(SHOTS, 'krizygisk-glass-360.png'), fullPage: false });
+      await c.ctx.close();
+    }
+  }
+
+  // ---- ASB module tile, no hiding disclaimer, ASB-style switches
+  {
+    ok(!/srp_not_hiding|не скрывает root|does not hide root/.test(html + src), 'hiding disclaimer removed from the WebUI');
+    ok(/---ASB---/.test(src) && /AutoSystemBoost\/module\.prop|ASB_MODULE_DIR/.test(src) && !/rm |touch |mv .*AutoSystemBoost/.test(src.split('---ASB---')[1].split('---CONFIG---')[0]), 'ASB probe is read-only');
+    const cases = [
+      ['absent', '', /^Не установлен$/, /провайдером Zygisk/, false],
+      ['enabled + zygisk', 'installed=1\nversion=V66-test31\nversion_code=660\nzygisk=present\n', /^AutoSystemBoost V66-test31 · Включён$/, /Zygisk-часть ASB установлена/, true],
+      ['parked', 'installed=1\nversion=V66\nzygisk=parked\n', /Включён$/, /отложена \(zygisk\.off\)/, true],
+      ['disabled', 'installed=1\nversion=V66\ndisabled=1\nzygisk=absent\n', /Выключен$/, /не установлена/, false],
+      ['remove', 'installed=1\nversion=V66\nremove=1\n', /Будет удалён после перезагрузки$/, /^$/, false],
+      ['hostile', 'installed=1\nversion=<img src=x onerror=alert(1)>$(reboot)\nzygisk=present\n', /^AutoSystemBoost img srcx onerroralert\(1\)\(reboot\) · Включён$/, /установлена/, true],
+    ];
+    for (const [name, asb, main, sub, on] of cases) {
+      const c = await open(browser, { status: { asb } });
+      const r = await c.p.evaluate(() => ({ v: document.getElementById('v-asb').textContent, s: document.getElementById('v-asb-sub').textContent, on: document.getElementById('t-asb').classList.contains('is-on'), img: document.querySelectorAll('#t-asb img').length }));
+      ok(main.test(r.v) && sub.test(r.s) && r.on === on && r.img === 0, `ASB tile ${name} ` + JSON.stringify(r));
+      await c.ctx.close();
+    }
+    for (const scheme of ['dark', 'light']) {
+      const c = await open(browser, { scheme });
+      const r = await c.p.evaluate(() => {
+        const sw = document.querySelector('label[for="custom-linker"] .switch');
+        const off = getComputedStyle(sw); const res = { w: off.width, h: off.height, radius: off.borderRadius, offBg: off.backgroundImage };
+        document.getElementById('custom-linker').checked = true;
+        const on = getComputedStyle(sw); res.onBg = on.backgroundImage; res.knob = getComputedStyle(sw, '::after').transform;
+        return res;
+      });
+      ok(r.w === '46px' && r.h === '27px' && r.radius === '14px' && /linear-gradient/.test(r.onBg) && r.knob !== 'none', `ASB-style switch ${scheme} ` + JSON.stringify(r));
       await c.ctx.close();
     }
   }

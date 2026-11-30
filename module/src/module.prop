@@ -3,5 +3,5 @@ name=${moduleName}
 version=${versionName}
 versionCode=${versionCode}
 author=𝗗𝗶𝗺𝗮_𝗞𝗿𝘆𝗹𝗼𝘃 🌙
-description=🧬 Zygisk via ptrace for KernelSU, APatch and Magisk · 🍃 a fork of NeoZygisk (through NyaZygisk) · ⚖️ GPL-3.0
+description=🧬 Zygisk via a fork of NeoZygisk ptrace for KernelSU, APatch and Magisk (through NyaZygisk) · ⚖️ GPL-3.0
 managedFeatures=kernel_umount

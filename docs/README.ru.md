@@ -123,6 +123,24 @@ KriZygisk **не применяет** `spoof.prop`. NyaZygisk применял �
 - ❌ Никогда не трогает `ro.boot.*`, vbmeta, verified boot, гарантию, OEM unlock, идентичность сборки и `persist.*`.
 - ❌ Это **не** способ скрыть root, Zygisk или разблокированный загрузчик и **не** обход аттестации, проверок банков или античитов.
 
+## 🤝 ASB + KriZygisk
+
+KriZygisk — Zygisk-провайдер, которого [AutoSystemBoost](https://github.com/krilikd-factory/AutoSystemBoost) распознаёт по имени:
+
+- **Точное распознавание.** Реестр провайдеров ASB знает `zygisksu` + `KriZygisk`, поэтому Zygisk-библиотеки ASB включаются для него без догадок.
+- **Реальное состояние.** Страница диагностики ASB и `asbdiag` читают документированные файлы статуса KriZygisk и показывают «работает / частично / не работает», наблюдение за конфигом и безопасный resetprop. Файл с прошлой загрузки помечается как устаревший, а не текущий.
+- **Легче на каждом запуске приложения.** Логи установки хуков и плана ZN-модулей в release-сборке только отладочные; предупреждения и ошибки сохранены.
+
+Интерфейс статуса (только чтение, только фиксированные коды) в рабочем каталоге `/data/system_de/nyazygisk/`:
+
+| Файл | Поля |
+|:---|:---|
+| `module.prop` | `name=KriZygisk`, `monitor_status`, `zygote_<abi>_status`, `daemon_<abi>_status` |
+| `watcher.status` | `watcher_mode`, `watcher_watch_state`, `last_result`, `last_error`, счётчики |
+| `safe-resetprop.status` | `state`, `applied`, `already_ok`, `skipped_absent`, `errors` |
+
+Рекомендуемая связка на OnePlus: **KernelSU Next** + KriZygisk + ASB. APatch, Magisk и другие сборки KernelSU по-прежнему поддерживаются.
+
 ## 🕶 Как работает DenyList
 
 Systemless root монтирует оверлеи вместо изменения разделов. DenyList скрывает их, управляя пространством монтирования каждого приложения.

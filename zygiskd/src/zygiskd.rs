@@ -1352,7 +1352,7 @@ fn scan_zn_modules_for_target(process_name: &str, process_path: &str) -> Result<
 
             match create_library_fd(&canonical_lib, "zn-module") {
                 Ok(lib_fd) => {
-                    info!(
+                    debug!(
                         "ZN: prepared module `{}` for {} (companion={})",
                         lib_path_str, process_name, companion
                     );
@@ -1422,7 +1422,7 @@ fn handle_report_zn_module(stream: &mut UnixStream, context: &AppContext) -> Res
             } else {
                 entry.1 += 1;
             }
-            info!(
+            debug!(
                 "ZN: module `{}` {} (injected={}, failed={})",
                 lib_path.display(),
                 if injected { "injected" } else { "failed to load" },

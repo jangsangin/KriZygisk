@@ -50,7 +50,7 @@ bool bytehookInit() {
     std::call_once(g_bytehook_init_once, [] {
         g_bytehook_init_result = bytehook_init(BYTEHOOK_MODE_MANUAL, false);
         if (g_bytehook_init_result == 0) {
-            LOGI("ZN hook: ByteHook engine initialized successfully");
+            LOGD("ZN hook: ByteHook engine initialized successfully");
         }
     });
     if (g_bytehook_init_result != 0) {
@@ -613,7 +613,7 @@ void initPltEngineFromConfig() {
         fclose(fp);
     }
     g_plt_engine.store(selected, std::memory_order_release);
-    LOGI("ZN hook: selected PLT engine: %s", pltEngineName(selected));
+    LOGD("ZN hook: selected PLT engine: %s", pltEngineName(selected));
 }
 
 PltEngine getPltEngine() {
@@ -700,7 +700,7 @@ bool inlineHook(void* target, void* addr, void** original) {
         chain.nodes.push_front(InlineNode{addr, next_slot});
         __atomic_store_n(chain.head_slot.data, addr, __ATOMIC_RELEASE);
 
-        LOGI("ZN inlineHook %p: chained handler %p (depth=%zu)", target, addr, chain.nodes.size());
+        LOGD("ZN inlineHook %p: chained handler %p (depth=%zu)", target, addr, chain.nodes.size());
         return true;
     }
 
@@ -733,7 +733,7 @@ bool inlineHook(void* target, void* addr, void** original) {
     chain.nodes.push_front(InlineNode{addr, next_slot});
     g_inline_chains.emplace(key, std::move(chain));
 
-    LOGI("ZN inlineHook %p: installed chain head %p (real_orig=%p)", target, addr, real_orig);
+    LOGD("ZN inlineHook %p: installed chain head %p (real_orig=%p)", target, addr, real_orig);
     return true;
 }
 
@@ -774,7 +774,7 @@ bool inlineUnhook(void* target, void* caller_addr) {
         void* raw_target = chain.raw_target;
         g_inline_chains.erase(it);
         bool ok = DobbyDestroy(raw_target) == RT_SUCCESS;
-        LOGI("ZN inlineUnhook %p: removed last hook (destroy=%d)", target, ok ? 1 : 0);
+        LOGD("ZN inlineUnhook %p: removed last hook (destroy=%d)", target, ok ? 1 : 0);
         return ok;
     }
 
@@ -785,7 +785,7 @@ bool inlineUnhook(void* target, void* caller_addr) {
     }
     void* removed_handler = chain.nodes[remove_idx].handler;
     chain.nodes.erase(chain.nodes.begin() + static_cast<std::ptrdiff_t>(remove_idx));
-    LOGI("ZN inlineUnhook %p: unlinked handler %p (remaining=%zu)", target, removed_handler,
+    LOGD("ZN inlineUnhook %p: unlinked handler %p (remaining=%zu)", target, removed_handler,
          chain.nodes.size());
     return true;
 }
@@ -802,7 +802,7 @@ bool pltHook(void* base, const char* symbol, void* hook, void** original) {
     }
 
     const PltKey key{entry->dev, entry->inode, std::string(symbol)};
-    LOGI("ZN pltHook base=%p symbol=%s (path=%s)", base, symbol, entry->path.c_str());
+    LOGD("ZN pltHook base=%p symbol=%s (path=%s)", base, symbol, entry->path.c_str());
 
     std::lock_guard<std::mutex> lk(g_plt_mutex);
 
@@ -857,7 +857,7 @@ bool pltHook(void* base, const char* symbol, void* hook, void** original) {
                 }
                 chain.nodes.erase(chain.nodes.begin() + static_cast<std::ptrdiff_t>(i));
                 if (original != nullptr) *original = chain.real_orig;
-                LOGI("ZN pltHook %s: unlinked handler from chain (remaining=%zu)", symbol,
+                LOGD("ZN pltHook %s: unlinked handler from chain (remaining=%zu)", symbol,
                      chain.nodes.size());
                 return true;
             } else {
@@ -899,7 +899,7 @@ bool pltHook(void* base, const char* symbol, void* hook, void** original) {
             if (original != nullptr) *original = next_slot.code;
             chain.nodes.push_front(PltNode{hook, next_slot, nullptr});
             __atomic_store_n(chain.head_slot.data, hook, __ATOMIC_RELEASE);
-            LOGI("ZN pltHook %s: chained handler %p (depth=%zu)", symbol, hook, chain.nodes.size());
+            LOGD("ZN pltHook %s: chained handler %p (depth=%zu)", symbol, hook, chain.nodes.size());
             return true;
         }
 
@@ -924,7 +924,7 @@ bool pltHook(void* base, const char* symbol, void* hook, void** original) {
             chain.backend = PltEngine::kLsplt;
             if (original != nullptr) *original = prev_head;
             chain.nodes.push_front(PltNode{hook, {}, prev_head});
-            LOGI("ZN pltHook %s: direct-chained handler %p (depth=%zu)", symbol, hook,
+            LOGD("ZN pltHook %s: direct-chained handler %p (depth=%zu)", symbol, hook,
                  chain.nodes.size());
             return true;
         }
@@ -935,7 +935,7 @@ bool pltHook(void* base, const char* symbol, void* hook, void** original) {
         }
         if (original != nullptr) *original = prev_got;
         chain.nodes.push_front(PltNode{hook, {}, prev_got});
-        LOGI("ZN pltHook %s: direct-chained handler %p via LSPlt (depth=%zu)", symbol, hook,
+        LOGD("ZN pltHook %s: direct-chained handler %p via LSPlt (depth=%zu)", symbol, hook,
              chain.nodes.size());
         return true;
     }
@@ -954,7 +954,7 @@ bool pltHook(void* base, const char* symbol, void* hook, void** original) {
         }
         chain.nodes.push_front(PltNode{hook, next_slot, nullptr});
         g_plt_chains.emplace(key, std::move(chain));
-        LOGI("ZN pltHook %s: installed stub chain head %p (real_orig=%p)", symbol, hook,
+        LOGD("ZN pltHook %s: installed stub chain head %p (real_orig=%p)", symbol, hook,
              chain.real_orig);
         return true;
     }
@@ -969,7 +969,7 @@ bool pltHook(void* base, const char* symbol, void* hook, void** original) {
     chain.uses_stub = false;
     chain.nodes.push_front(PltNode{hook, {}, chain.real_orig});
     g_plt_chains.emplace(key, std::move(chain));
-    LOGI("ZN pltHook %s: installed direct hook %p (no execmem)", symbol, hook);
+    LOGD("ZN pltHook %s: installed direct hook %p (no execmem)", symbol, hook);
     return true;
 }
 

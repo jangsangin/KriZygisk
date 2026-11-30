@@ -97,7 +97,7 @@ bool loadEntry(const zygiskd::ZnPlanEntry& entry, bool* via_system, bool* unload
             setsockopt(sv[0], SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
             if (zygiskd::RegisterZnCompanionBroker(entry.lib_path, sv[1])) {
                 handle->companion_broker_fd = sv[0];
-                LOGI("ZN: registered HYOS companion broker fd=%d for %s", sv[0],
+                LOGD("ZN: registered HYOS companion broker fd=%d for %s", sv[0],
                      entry.lib_path.c_str());
             } else {
                 LOGW("ZN: failed to register HYOS companion broker for %s",
@@ -113,7 +113,7 @@ bool loadEntry(const zygiskd::ZnPlanEntry& entry, bool* via_system, bool* unload
     const ZygiskNextAPI* api = getApiForVersion(m->target_api_version);
     g_zn_resident.store(true, std::memory_order_release);
 
-    LOGI("ZN: loading module %s (companion=%s, api=%d)", entry.lib_path.c_str(),
+    LOGD("ZN: loading module %s (companion=%s, api=%d)", entry.lib_path.c_str(),
          entry.companion ? "yes" : "no", m->target_api_version);
     m->onModuleLoaded(handle, api);
     zygiskd::ReportZnModule(entry.lib_path, true);
@@ -129,11 +129,11 @@ bool hasResidentState() {
 void loadAllModules(unsigned char connect_retry) {
     const std::string proc_name = getProcessName();
     const std::string proc_path = getProcessPath();
-    LOGI("ZN: requesting boot plan for pid %d (name=%s, path=%s)", getpid(),
+    LOGD("ZN: requesting boot plan for pid %d (name=%s, path=%s)", getpid(),
          proc_name.c_str(), proc_path.c_str());
 
     auto plan = zygiskd::GetZnPlan(proc_name, proc_path, connect_retry);
-    LOGI("ZN: received %zu module(s) from daemon", plan.size());
+    LOGD("ZN: received %zu module(s) from daemon", plan.size());
 
     size_t system_loaded = 0;
     size_t system_unloaded = 0;

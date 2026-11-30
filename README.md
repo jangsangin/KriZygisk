@@ -123,6 +123,24 @@ The only property writer is this optional profile, **off by default**:
 - ❌ It never touches `ro.boot.*`, vbmeta, verified-boot, warranty, OEM-unlock, build identity or `persist.*`.
 - ❌ It is **not** a way to hide root, Zygisk or an unlocked bootloader, or to pass attestation, banking or anti-cheat checks.
 
+## 🤝 ASB + KriZygisk
+
+KriZygisk is the Zygisk provider that [AutoSystemBoost](https://github.com/krilikd-factory/AutoSystemBoost) recognises by name:
+
+- **Recognised exactly.** ASB's provider registry knows `zygisksu` + `KriZygisk`, so its Zygisk libraries are unparked for it without guessing.
+- **Real runtime state.** ASB's device page and `asbdiag` read KriZygisk's documented status files and show running / partial / not running, the config watcher and safe resetprop. A file from a previous boot is reported as stale, not as current.
+- **Lighter on every app launch.** Per-process hook and ZN-plan logs are debug-only in release builds; warnings and errors are kept.
+
+Status interface (read-only, fixed codes only), in the work directory `/data/system_de/nyazygisk/`:
+
+| File | Fields |
+|:---|:---|
+| `module.prop` | `name=KriZygisk`, `monitor_status`, `zygote_<abi>_status`, `daemon_<abi>_status` |
+| `watcher.status` | `watcher_mode`, `watcher_watch_state`, `last_result`, `last_error`, counters |
+| `safe-resetprop.status` | `state`, `applied`, `already_ok`, `skipped_absent`, `errors` |
+
+Recommended on OnePlus: **KernelSU Next** + KriZygisk + ASB. APatch, Magisk and other KernelSU builds remain supported.
+
 ## 🕶 The DenyList explained
 
 Systemless root mounts overlays instead of modifying partitions. The DenyList hides them by controlling each app's mount namespace.

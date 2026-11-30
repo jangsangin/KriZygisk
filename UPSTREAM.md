@@ -53,6 +53,15 @@ upstream authors.
    dark theme is AMOLED, and the WebUI shows watcher and safe-resetprop status (refreshed only
    on open and on manual refresh).
 
+7. **ASB integration and lighter launches.**
+   - The status files in the work directory are a documented read-only interface:
+     - `module.prop`: `monitor_status`, `zygote_<abi>_status`, `daemon_<abi>_status`;
+     - `watcher.status`;
+     - `safe-resetprop.status`.
+   - AutoSystemBoost reads them for its device page and `asbdiag`.
+   - Per-process hook and ZN-plan logs are debug-only in release builds (LOGD / `debug!`). Warnings and errors are unchanged.
+8. **Module card.** The status reads `[🟢 KriZygisk · 🛰️ Monitor ✅ · 🧬 Zygote 64-bit ✅]`. The parser strips both this form and the old `[Monitor: ...]` form.
+
 ## Credits
 
 NeoZygisk — JingMatrix and contributors. NyaZygisk — NkBe and contributors. KriZygisk adds the

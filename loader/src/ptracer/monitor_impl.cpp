@@ -115,8 +115,25 @@ void AppMonitor::update_status() {
         runtime_status += '\n';
     }
 
-    std::string installed_status = runtime_status;
+    // The status file is a read-only interface for other tools (AutoSystemBoost and others):
+    // its name stays the plain ASCII "KriZygisk" whatever styling the manager card's name uses
+    // (module.prop shows "-𝗞𝗿𝗶𝗭𝘆𝗴𝗶𝘀𝗸", Unicode bold letters, like ASB's card).
+    std::string installed_status;
     installed_status.reserve(512);
+    {
+        size_t pos = 0;
+        while (pos < runtime_status.size()) {
+            size_t eol = runtime_status.find('\n', pos);
+            const size_t end = eol == std::string::npos ? runtime_status.size() : eol + 1;
+            std::string_view line(runtime_status.data() + pos, end - pos);
+            if (line.starts_with("name=")) {
+                installed_status += "name=KriZygisk\n";
+            } else {
+                installed_status.append(line);
+            }
+            pos = end;
+        }
+    }
     installed_status += "monitor_status=";
     switch (tracing_state_) {
     case TRACING:

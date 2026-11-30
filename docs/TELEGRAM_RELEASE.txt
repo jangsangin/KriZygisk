@@ -4,16 +4,16 @@
 # end of the longest section if the post is too long (title, footer and links are always kept).
 @title 🧬 KriZygisk — новый релиз!
 ## ✨ Главное
-- Собственный Zygisk для ASB: форк NeoZygisk (через NyaZygisk), GPL-3.0
 - Оба API модулей в одном: Magisk Zygisk v5 и Zygisk Next v4
+- Надёжные PLT-хуки для ZN-модулей: своя цель у каждой библиотеки, учёт перезагрузки, рабочий оригинал с первого вызова
+- После снятия последнего хука память возвращается в исходное состояние
 - Конфиг по событиям (inotify): никакого опроса раз в секунду
-- Битый конфиг больше не стирает список исключений
-- Легче при запуске приложений: лишние логи убраны из release
-## 🎨 Интерфейс
-- Карточка модуля: 🟢 KriZygisk · 🛰️ Monitor ✅ · 🧬 Zygote ✅
-- WebUI на русском, чёрная AMOLED-тема в зелёном цвете ASB
+- Битый конфиг не стирает список исключений
+## 🛡 Надёжность
 - Безопасный resetprop для OnePlus — только по вашему выбору
+- Release-сборка легче: лишние логи при запуске приложений убраны
+- WebUI в стиле ASB
 ## 🤝 ASB + KriZygisk
-- ASB распознаёт KriZygisk и показывает его реальное состояние
+- ASB точно распознаёт KriZygisk и показывает его реальное состояние
 - Лучшая связка: KernelSU Next + KriZygisk + ASB
-@footer ⚠️ Только один Zygisk: KriZygisk заменяет NeoZygisk, NyaZygisk и Zygisk Next. ReZygisk/BreZygisk перед установкой выключите.
+@footer ⚠️ Только один Zygisk: KriZygisk заменяет Zygisk Next и совместимые реализации. ReZygisk/BreZygisk перед установкой выключите.

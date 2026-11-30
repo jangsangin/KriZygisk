@@ -10,7 +10,7 @@
 <h1 align="center">KriZygisk</h1>
 
 <p align="center"><strong>One Zygisk for both module APIs — quiet when idle, honest about its state.</strong></p>
-<p align="center">A ptrace-based Zygisk for KernelSU, APatch and Magisk. It is a fork of <a href="https://github.com/JingMatrix/NeoZygisk">NeoZygisk</a> (through <a href="https://github.com/HSSkyBoy/NyaZygisk">NyaZygisk</a>).</p>
+<p align="center">A ptrace-based Zygisk for KernelSU, APatch and Magisk.</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/ZYGISK_API-v5-16a34a?style=for-the-badge" alt="Zygisk API v5">
@@ -36,7 +36,7 @@
 
 KriZygisk injects into Zygote with `ptrace`. It loads **Magisk Zygisk API** modules (such as LSPosed) and **Zygisk Next API** modules (`zn_modules.txt`) from one implementation. It can also replace Magisk's built-in Zygisk.
 
-It keeps everything its base already does: NyaZygisk's ZN API support and trace cleanup on top of NeoZygisk. KriZygisk adds the following:
+What sets it apart:
 
 > 🍃 **Quiet when idle.** Exclusion changes are picked up through Linux inotify; there is no once-a-second polling.
 >
@@ -46,7 +46,7 @@ It keeps everything its base already does: NyaZygisk's ZN API support and trace 
 >
 > 🪝 **Sturdier PLT hooks.** ZN modules hook the library they asked for, get an original that works from the first call, and leave nothing behind after the last unhook.
 >
-> 🤝 **Built for ASB.** AutoSystemBoost recognises KriZygisk exactly, and KriZygisk's WebUI shows ASB right on the device card.
+> 🤝 **Built for ASB.** AutoSystemBoost recognises KriZygisk exactly and reads its real state.
 
 ## ✨ Highlights
 
@@ -60,27 +60,24 @@ It keeps everything its base already does: NyaZygisk's ZN API support and trace 
 | 🧪 **Safe resetprop for OnePlus** | Opt-in, **off by default**. Four allowlisted properties only, a OnePlus device gate and a boot gate. Nothing is ever created or rewritten without need. |
 | 🪝 **PLT hooks for ZN modules** | Each loaded library is its own target, even two libraries inside one APK. A reload after `dlclose` is detected. `*original` is callable as soon as it is handed out. Packed `DT_ANDROID_REL(A)` imports are found. Host tests with ASan/UBSan back every fix. |
 | 🎨 **WebUI** | Dark AMOLED, light and **Liquid Glass** themes, drawn edge to edge, 44 px touch targets, no background refresh. |
-| 🤝 **ASB integration** | A documented read-only status interface for AutoSystemBoost, and an ASB tile on KriZygisk's device card: version, state and whether ASB's Zygisk part is installed. |
+| 🤝 **ASB integration** | A documented read-only status interface that AutoSystemBoost reads for its device page and `asbdiag`. |
 | 🛡 **Fail-safe install** | One Zygisk at a time: the installer stops, and changes nothing, when another implementation is enabled. |
 | 📱 **Platforms** | KernelSU (including LKM late-load and emulated soft reboot), APatch, Magisk · `arm64-v8a`, `armeabi-v7a`, `x86_64`, `riscv64` · Android 7.1+ · HyperOS `hyos_spawner`. |
 
-## 🆕 What KriZygisk changes
+## 🆕 What's inside
 
-Everything NyaZygisk does stays. On top of it:
+| Area | KriZygisk |
+|:---|:---|
+| 📂 Exclusion changes | **inotify**, blocking `poll()`, no timer |
+| 🧾 Broken `config.prop` | **last-known-good kept**, generation-guarded cache |
+| 🏷 System properties | **nothing by default**; opt-in safe resetprop for OnePlus |
+| 🪝 ZN PLT hooks | **keyed by the loaded image**; reload-aware; original valid at once; LSPlt `a89012e` |
+| 🧹 After the last unhook | **pages restored**, checked by a lifecycle self-test |
+| 🛡 Install | **stops** if another Zygisk is enabled, changes nothing |
+| 🤝 AutoSystemBoost | **recognised exactly**, documented status interface |
+| 🪶 Launch logging | **debug-only** per-process logs; warnings and errors kept |
 
-| | NyaZygisk | **KriZygisk** |
-|:---|:---|:---|
-| 📂 Exclusion changes | `stat()` once a second | **inotify**, blocking `poll()`, no timer |
-| 🧾 Broken `config.prop` | list can be lost | **last-known-good kept**, generation-guarded cache |
-| 🏷 System properties | whole `spoof.prop` applied at boot | **nothing by default**; opt-in safe resetprop for OnePlus |
-| 🪝 ZN PLT hooks | keyed by file only | **keyed by the loaded image**; reload-aware; original valid at once; LSPlt `a89012e` |
-| 🧹 After the last unhook | without execmem, LSPlt's GOT copy could stay mapped | **pages restored**, checked by a lifecycle self-test |
-| 🛡 Install | — | **stops** if another Zygisk is enabled, changes nothing |
-| 🎨 WebUI | Chinese/English, follows the system theme | **Russian first**, AMOLED / light / Liquid Glass, edge to edge |
-| 🤝 AutoSystemBoost | recognised as NyaZygisk | **recognised as KriZygisk**, status interface, ASB tile in the WebUI |
-| 🪶 Launch logging | per-process logs in release | **debug-only** per-process logs; warnings and errors kept |
-
-The full list, with sources and tests, is in [UPSTREAM.md](UPSTREAM.md).
+Sources and tests for every item are in [UPSTREAM.md](UPSTREAM.md).
 
 ## 🆚 How it compares
 
@@ -91,8 +88,6 @@ The full list, with sources and tests, is in [UPSTREAM.md](UPSTREAM.md).
 | Zygisk Next API | ✅ | ✅ v4 | ❌ | ❌ | ✅ v4 |
 | HyperOS Runtime API | ✅ | ✅ v1 | ❌ | ❌ | ✅ |
 | Both APIs in one module | ✅ | ✅ | ❌ | ❌ | ❌ |
-
-The NyaZygisk column of the original comparison applies to KriZygisk as well. A detailed comparison in Traditional Chinese is on [nkbe.top](https://www.nkbe.top/posts/zygisk-implementations-compare/).
 
 ## 🚀 Installation
 
@@ -148,7 +143,7 @@ ZN modules hook imports through `pltHook`. KriZygisk keeps YukiPLT as the defaul
 
 ## 🧪 Safe resetprop for OnePlus
 
-KriZygisk does **not** apply `spoof.prop`. NyaZygisk applied every line of it at boot: bootloader, verified-boot, vbmeta, warranty, OEM-unlock and build properties, plus a random vbmeta digest. An old `spoof.prop` stays on disk but is not read.
+KriZygisk does **not** apply `spoof.prop`, a file that rewrote bootloader, verified-boot, vbmeta, warranty, OEM-unlock and build properties at boot. An old `spoof.prop` stays on disk but is not read.
 
 The only property writer is this optional profile, **off by default**:
 
@@ -200,7 +195,7 @@ KriZygisk unmounts root traces from **Zygote itself**, after a safety check that
 > [!IMPORTANT]
 > Keep Magisk's **Enforce DenyList** off. It is Magisk's own mechanism, separate from KriZygisk, and may conflict with it.
 
-**Known limitation:** ZN modules can target any init-spawned process in Zygisk Next and ZNNext. KriZygisk, like NyaZygisk, intercepts only Zygote and `hyos_spawner`.
+**Known limitation:** ZN modules can target any init-spawned process in Zygisk Next and ZNNext. KriZygisk intercepts only Zygote and `hyos_spawner`.
 
 ## 🛠 Building
 
@@ -216,8 +211,7 @@ loader/test/zn_hook_host/run.sh                # ZN pltHook with real LSPlt + Yu
 
 ## 🙏 Credits
 
-- [NeoZygisk](https://github.com/JingMatrix/NeoZygisk) by JingMatrix — the original project this fork is built on.
-- [NyaZygisk](https://github.com/HSSkyBoy/NyaZygisk) by NkBe — the direct parent (Zygisk Next API, trace cleanup).
+- [NeoZygisk](https://github.com/JingMatrix/NeoZygisk) by JingMatrix and [NyaZygisk](https://github.com/HSSkyBoy/NyaZygisk) by NkBe — the code KriZygisk builds on (Zygisk core, Zygisk Next API, trace cleanup).
 - [Magisk](https://github.com/topjohnwu/Magisk) and [Zygisk Next](https://github.com/Dr-TSNG/ZygiskNext) — Zygisk and the ZN API.
 - [ZNNext](https://github.com/VeryBaaad/ZNNext), [Dobby](https://github.com/LSPosed/Dobby), [rv64hook](https://github.com/eirv/riscv64-inline-hook), [YukiPLT](https://github.com/Rouyashiki/YukiPLT), [LSPlt](https://github.com/LSPosed/LSPlt), [xz-embedded](https://github.com/tukaani-project/xz-embedded).
 

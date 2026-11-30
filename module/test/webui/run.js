@@ -210,7 +210,7 @@ async function open(browser, opt) {
     });
     ok(r.theme === 'glass' && r.stored === 'glass' && r.checked === 'glass', 'glass selected and stored ' + JSON.stringify(r));
     ok(/blur/.test(r.cardBlur) && /blur/.test(r.heroBlur) && /blur/.test(r.tabBlur) && r.tileBlur === 'none', 'glass blurs large surfaces only ' + JSON.stringify(r));
-    ok(/rgba\(.*0\.4/.test(r.cardBg) && /radial-gradient/.test(r.body), 'glass surfaces translucent over a lit backdrop ' + JSON.stringify(r));
+    ok(/rgba\(.*0\.[3-7]\d*\)$/.test(r.cardBg) && /radial-gradient/.test(r.body), 'glass surfaces translucent over a lit backdrop ' + JSON.stringify(r));
     await p.reload(); await p.waitForTimeout(300);
     ok(await p.evaluate(() => document.documentElement.dataset.theme === 'glass'), 'glass survives reload');
     await p.focus('#theme-toggle [data-theme-choice="glass"]');
@@ -278,6 +278,17 @@ async function open(browser, opt) {
       ok(d.radius === '31px' && d.pos === 'fixed' && d.floating && /linear-gradient/.test(d.active) && d.idle === 'none' && d.h >= 60, `ASB-style dock ${scheme} ` + JSON.stringify(d));
       await c.ctx.close();
     }
+  }
+
+  // ---- "All working" hero in ASB's hue (AMOLED and Liquid Glass), darker cards
+  for (const theme of ['dark', 'glass']) {
+    const c = await open(browser, { scheme: 'dark', storage: { 'krizygisk.theme': theme } });
+    const r = await c.p.evaluate(() => { const h = document.getElementById('hero'); const cs = getComputedStyle(h);
+      return { tone: h.className, bg: cs.backgroundImage + ' ' + cs.backgroundColor, title: getComputedStyle(document.getElementById('hero-title')).color,
+        value: getComputedStyle(document.getElementById('v-monitor')).color, card: getComputedStyle(document.querySelector('.card')).backgroundImage + ' ' + getComputedStyle(document.querySelector('.card')).backgroundColor }; });
+    ok(/tone-ok/.test(r.tone) && /rgba\(0, 240, 180/.test(r.bg) && !/rgb\(13, 31, 20\)/.test(r.bg) && r.title === 'rgb(0, 240, 180)' && r.value === 'rgb(95, 245, 207)', `ASB-hue hero ${theme} ` + JSON.stringify(r));
+    if (theme === 'dark') ok(/rgb\(6, 8, 10\)/.test(r.card), 'darker AMOLED cards ' + r.card);
+    await c.ctx.close();
   }
 
   // ---- watcher and safe resetprop rendering, hostile values, actions

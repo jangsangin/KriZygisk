@@ -69,7 +69,7 @@ upstream authors.
      - `safe-resetprop.status`.
    - AutoSystemBoost reads them for its device page and `asbdiag`.
    - Per-process hook and ZN-plan logs are debug-only in release builds (LOGD / `debug!`). Warnings and errors are unchanged.
-8. **Module card.** The status reads `[🟢 KriZygisk · 🛰️ Monitor ✅ · 🧬 Zygote 64-bit ✅]`. The parser strips both this form and the old `[Monitor: ...]` form.
+8. **Module card.** The status reads `[🟢 KriZygisk · 🛰️ Monitor ✅ · 🧬 Zygote 64-bit ✅]`. The parser strips both this form and the old `[Monitor: ...]` form. The static description is empty, so the card shows only that status block.
 
 9. **ZN `pltHook` (`loader/src/injector/zn_hook.cpp`).** Host tests:
    `loader/test/zn_hook_host/run.sh` builds the real `zn_hook.cpp` with the pinned LSPlt and

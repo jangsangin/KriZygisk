@@ -12,6 +12,8 @@ const SRP_KEYS = ["ro.debuggable", "ro.secure", "ro.adb.secure", "ro.force.debug
 const SRP_STATES = new Set(["off", "unsupported_device", "unknown", "conflicting", "waiting_boot", "dry_run", "already_ok", "applied", "partial", "error", "error_no_resetprop", "busy"]);
 const MODULE_MARKER = "@@NZMOD@@ ";
 const LANG_STORAGE_KEY = "krizygisk.lang";
+const THEME_STORAGE_KEY = "krizygisk.theme";
+const THEMES = ["dark", "light", "glass"];
 // Read once as a fallback so a language picked before the fork (same WebUI) survives the switch.
 const LEGACY_LANG_STORAGE_KEY = "nyazygisk.lang";
 const GOOD_STATUSES = new Set(["running", "injected", "tracing"]);
@@ -51,6 +53,10 @@ const I18N = {
     status_unknown: "Состояние неизвестно",
     status_unknown_hint: "Не удалось прочитать текущее состояние",
     reload: "Обновить",
+    theme: "Тема",
+    theme_dark: "Тёмная",
+    theme_light: "Светлая",
+    theme_glass: "Liquid Glass",
     modules_none: "Нет активных модулей Zygisk",
     target: "Цель",
     by_author: "Автор:",
@@ -186,6 +192,10 @@ const I18N = {
     status_unknown: "Status unknown",
     status_unknown_hint: "The current status could not be read",
     reload: "Reload",
+    theme: "Theme",
+    theme_dark: "Dark",
+    theme_light: "Light",
+    theme_glass: "Liquid Glass",
     modules_none: "No active Zygisk modules",
     target: "Target",
     by_author: "by",
@@ -321,6 +331,10 @@ const I18N = {
     status_unknown: "狀態未知",
     status_unknown_hint: "無法讀取目前狀態",
     reload: "重新整理",
+    theme: "主題",
+    theme_dark: "深色",
+    theme_light: "淺色",
+    theme_glass: "Liquid Glass",
     modules_none: "沒有已啟用的 Zygisk 模組",
     target: "目標",
     by_author: "作者",
@@ -456,6 +470,10 @@ const I18N = {
     status_unknown: "状态未知",
     status_unknown_hint: "无法读取当前状态",
     reload: "刷新",
+    theme: "主题",
+    theme_dark: "深色",
+    theme_light: "浅色",
+    theme_glass: "Liquid Glass",
     modules_none: "没有已启用的 Zygisk 模块",
     target: "目标",
     by_author: "作者",
@@ -588,7 +606,51 @@ let configWrite = Promise.resolve();
 
 const $ = (id) => document.getElementById(id);
 
+// Theme: dark (AMOLED), light or Liquid Glass. index.html applies the stored choice before the
+// first paint; this keeps the switch, the browser chrome colour and the stored value in step.
+function currentTheme() {
+  const t = document.documentElement.getAttribute("data-theme");
+  return THEMES.includes(t) ? t : "dark";
+}
+
+function updateThemeButtons() {
+  const theme = currentTheme();
+  document.querySelectorAll("#theme-toggle button[data-theme-choice]").forEach((button) => {
+    const on = button.dataset.themeChoice === theme;
+    button.setAttribute("aria-checked", String(on));
+    button.tabIndex = on ? 0 : -1;
+  });
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", theme === "light" ? "#F1F2F4" : "#000000");
+}
+
+function setTheme(theme) {
+  if (!THEMES.includes(theme)) return;
+  document.documentElement.setAttribute("data-theme", theme);
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, theme);
+  } catch (_) {
+    // Storage may be unavailable in some WebViews; the choice then lasts this session.
+  }
+  updateThemeButtons();
+}
+
 document.addEventListener("DOMContentLoaded", () => {
+  updateThemeButtons();
+  $("theme-toggle").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-theme-choice]");
+    if (button) setTheme(button.dataset.themeChoice);
+  });
+  $("theme-toggle").addEventListener("keydown", (event) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const next = THEMES[(THEMES.indexOf(currentTheme()) + step + THEMES.length) % THEMES.length];
+    setTheme(next);
+    const target = document.querySelector(`#theme-toggle button[data-theme-choice="${next}"]`);
+    if (target) target.focus();
+  });
+
   $("lang-select").addEventListener("click", (event) => {
     const button = event.target.closest("button[data-lang]");
     if (button && button.dataset.lang !== currentLang) {

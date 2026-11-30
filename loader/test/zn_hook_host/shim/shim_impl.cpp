@@ -1,0 +1,58 @@
+// Host implementations of the Android-only symbols zn_hook.cpp references.
+#include <android/log.h>
+#include <bytehook.h>
+#include <dobby.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <cstdint>
+#include <mutex>
+#include <vector>
+#include "linker.hpp"
+
+extern "C" int __android_log_vprint(int prio, const char* tag, const char* fmt, va_list ap) {
+    static const bool on = getenv("ZN_HOST_LOG") != nullptr;
+    if (!on) return 0;
+    fprintf(stderr, "[%d %s] ", prio, tag);
+    vfprintf(stderr, fmt, ap);
+    fputc('\n', stderr);
+    return 0;
+}
+extern "C" int __android_log_print(int prio, const char* tag, const char* fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    int r = __android_log_vprint(prio, tag, fmt, ap);
+    va_end(ap);
+    return r;
+}
+extern "C" int bytehook_init(int, bool) { return -1; }
+extern "C" bytehook_stub_t bytehook_hook_single(const char*, const char*, const char*, void*,
+                                                bytehook_hooked_t, void*) { return nullptr; }
+extern "C" int bytehook_unhook(bytehook_stub_t) { return -1; }
+extern "C" int DobbyHook(void*, dobby_dummy_func_t, dobby_dummy_func_t*) { return RT_FAILED; }
+extern "C" int DobbyDestroy(void*) { return RT_FAILED; }
+
+void register_cfi_unchecked(uintptr_t, size_t) {}
+
+namespace {
+std::mutex g_mu;
+std::vector<std::shared_ptr<linker::Image>> g_images;
+}
+namespace linker {
+std::shared_ptr<Image> FindImageByAddress(const void* addr) {
+    std::lock_guard<std::mutex> lk(g_mu);
+    auto a = reinterpret_cast<uintptr_t>(addr);
+    for (auto& img : g_images)
+        if (a >= img->map_start() && a < img->map_start() + img->size()) return img;
+    return nullptr;
+}
+}  // namespace linker
+namespace zn_host {
+void register_custom_image(uintptr_t start, size_t size) {
+    std::lock_guard<std::mutex> lk(g_mu);
+    g_images.push_back(std::make_shared<linker::Image>(start, size));
+}
+void clear_custom_images() {
+    std::lock_guard<std::mutex> lk(g_mu);
+    g_images.clear();
+}
+}  // namespace zn_host

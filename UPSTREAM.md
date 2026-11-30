@@ -49,9 +49,12 @@ upstream authors.
 5. **Installer conflict check.** Another enabled Zygisk implementation under its own id
    (ReZygisk/BreZygisk, YukiZygisk, OnyxZygisk) stops the install with instructions. Nothing
    is disabled or removed automatically.
-6. **WebUI.** Full Russian translation; Russian is the default when nothing was chosen. The
-   dark theme is AMOLED, and the WebUI shows watcher and safe-resetprop status (refreshed only
-   on open and on manual refresh).
+6. **WebUI.** Full Russian translation; Russian is the default when nothing was chosen. Three
+   themes in the header: AMOLED dark, light and Liquid Glass (translucent blurred surfaces over
+   a still backdrop, dark text palette; no animation, no canvas). The page draws edge to edge
+   (it requests KernelSU's `insets.css` and pads by `--window-inset-*` / `env()`), so the
+   manager no longer paints a grey strip above it. The WebUI shows watcher and safe-resetprop
+   status (refreshed only on open and on manual refresh).
 
 7. **ASB integration and lighter launches.**
    - The status files in the work directory are a documented read-only interface:
@@ -61,6 +64,35 @@ upstream authors.
    - AutoSystemBoost reads them for its device page and `asbdiag`.
    - Per-process hook and ZN-plan logs are debug-only in release builds (LOGD / `debug!`). Warnings and errors are unchanged.
 8. **Module card.** The status reads `[🟢 KriZygisk · 🛰️ Monitor ✅ · 🧬 Zygote 64-bit ✅]`. The parser strips both this form and the old `[Monitor: ...]` form.
+
+9. **ZN `pltHook` (`loader/src/injector/zn_hook.cpp`).** Host tests:
+   `loader/test/zn_hook_host/run.sh` builds the real `zn_hook.cpp` with the pinned LSPlt and
+   YukiPLT sources for x86_64 Linux (plain and ASan/UBSan). ByteHook and Dobby are not
+   exercised there. Each change below has a test that failed before it:
+   - **Image identity.** A chain is keyed by the load, not only by (dev, inode): the ELF
+     header's address and file offset, found by checking the header's PT_LOAD layout
+     against the mappings. Two libraries stored uncompressed in one APK no longer share a
+     chain (before: the second hook "succeeded" without patching its own GOT).
+   - **Reload.** A chain whose slot no longer routes to it (library dlclosed and reloaded at
+     the same address) is dropped without writing, and the new hook is installed. Chains of
+     unmapped images are reaped. On the LSPlt path such an address is refused afterwards,
+     because LSPlt keeps per-address backup state for the old load.
+   - **Original published valid.** Before a first hook the trampoline slot is pre-filled with
+     the value the GOT holds, so `*original` is callable as soon as it is published (before:
+     a thread still inside a handler from an earlier chain could jump to null; LSPlt path:
+     the GOT switched before `*original` was filled).
+   - **LSPlt requests.** Requests carry the header's file offset and are committed against
+     the load's own mappings, so LSPlt matches and dequeues them in the same call (before: an
+     unmatched request stayed queued with a pointer to a dead stack slot and later patched
+     another load). A failed commit rolls back slots that already hold the replacement.
+     LSPlt now reads `/proc/self/maps` once per hook instead of twice.
+   - **Lifecycle.** A no-execmem chain handed from YukiPLT to LSPlt is unwound through LSPlt
+     to the value LSPlt recorded, then restored by YukiPLT, so no private GOT copy or moved
+     page stays mapped after the last unhook.
+   - Anonymous and custom-linker images get an explicit "unsupported" error.
+10. **LSPlt** is pinned to upstream `a89012e` (was `2cfb537`): `DT_ANDROID_REL(A)` is decoded as
+   packed relocations (before: GLOB_DAT imports in APS2 tables were not found), plus the
+   anonymous-continuation fix `9df80d4`. YukiPLT and ByteHook are unchanged.
 
 ## Credits
 

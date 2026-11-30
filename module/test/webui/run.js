@@ -99,7 +99,7 @@ async function open(browser, opt) {
   // ---- no stray English/Chinese in RU
   {
     const { p, ctx } = await open(browser, { wait: 500 });
-    const allow = /^(bit|root|KriZygisk|Zygisk|Zygote|ZN|Root|KernelSU|ABI|SDK|Android|PLT|YukiPLT|ByteHook|LSPlt|DenyList|UID|inotify|resetprop|OnePlus|ColorOS|config\.prop|spoof\.prop|packages\.list|UTF|NUL|RU|EN|ro\.[a-z_.]+|ksud|LSPosed|ZN Module|Developers|someone|Riru|module|surfaceflinger|arm64|android15|gabcdef|kri|abc1234|release|com\.[a-z_.]+|org\.[a-z_.]+)$/;
+    const allow = /^(bit|root|KriZygisk|Zygisk|Zygote|ZN|Root|KernelSU|ABI|SDK|Android|PLT|YukiPLT|ByteHook|LSPlt|Liquid|Glass|DenyList|UID|inotify|resetprop|OnePlus|ColorOS|config\.prop|spoof\.prop|packages\.list|UTF|NUL|RU|EN|ro\.[a-z_.]+|ksud|LSPosed|ZN Module|Developers|someone|Riru|module|surfaceflinger|arm64|android15|gabcdef|kri|abc1234|release|com\.[a-z_.]+|org\.[a-z_.]+)$/;
     const bad = await p.evaluate((allowSrc) => {
       const allowRe = new RegExp(allowSrc);
       const out = [];
@@ -178,6 +178,56 @@ async function open(browser, opt) {
       });
       res.forEach(([pair, ratio, need]) => ok(ratio >= need, `contrast ${scheme} ${pair} ${ratio} < ${need}`));
       if (scheme === 'dark') console.log('contrast dark: ' + res.map((x) => x[0] + ' ' + x[1]).join(', '));
+      await c.ctx.close();
+    }
+  }
+
+  // ---- theme switch (dark / light / Liquid Glass), edge to edge
+  {
+    // No stored choice: follows the system scheme.
+    for (const scheme of ['dark', 'light']) {
+      const c = await open(browser, { scheme });
+      const r = await c.p.evaluate(() => ({ theme: document.documentElement.dataset.theme, checked: [...document.querySelectorAll('#theme-toggle [aria-checked="true"]')].map((b) => b.dataset.themeChoice), meta: document.querySelector('meta[name="theme-color"]').content }));
+      ok(r.theme === scheme && r.checked.length === 1 && r.checked[0] === scheme && r.meta === (scheme === 'light' ? '#F1F2F4' : '#000000'), 'theme follows system ' + scheme + ' ' + JSON.stringify(r));
+      await c.ctx.close();
+    }
+    // Switching: attribute, stored choice, switch state; survives a reload.
+    const { p, ctx, errs } = await open(browser, { scheme: 'dark' });
+    await p.click('#theme-toggle [data-theme-choice="glass"]');
+    let r = await p.evaluate(() => {
+      const cs = (s) => getComputedStyle(document.querySelector(s));
+      return { theme: document.documentElement.dataset.theme, stored: localStorage.getItem('krizygisk.theme'), checked: document.querySelector('#theme-toggle [aria-checked="true"]').dataset.themeChoice,
+        cardBlur: cs('.card').backdropFilter, heroBlur: cs('.hero').backdropFilter, tabBlur: cs('.tabbar').backdropFilter, tileBlur: cs('.tile').backdropFilter, cardBg: cs('.card').backgroundColor, body: cs('body').backgroundImage };
+    });
+    ok(r.theme === 'glass' && r.stored === 'glass' && r.checked === 'glass', 'glass selected and stored ' + JSON.stringify(r));
+    ok(/blur/.test(r.cardBlur) && /blur/.test(r.heroBlur) && /blur/.test(r.tabBlur) && r.tileBlur === 'none', 'glass blurs large surfaces only ' + JSON.stringify(r));
+    ok(/rgba\(.*0\.4/.test(r.cardBg) && /radial-gradient/.test(r.body), 'glass surfaces translucent over a lit backdrop ' + JSON.stringify(r));
+    await p.reload(); await p.waitForTimeout(300);
+    ok(await p.evaluate(() => document.documentElement.dataset.theme === 'glass'), 'glass survives reload');
+    await p.focus('#theme-toggle [data-theme-choice="glass"]');
+    await p.keyboard.press('ArrowRight');
+    r = await p.evaluate(() => ({ theme: document.documentElement.dataset.theme, focus: document.activeElement.dataset.themeChoice }));
+    ok(r.theme === 'dark' && r.focus === 'dark', 'arrow keys move the theme radio ' + JSON.stringify(r));
+    await p.click('#theme-toggle [data-theme-choice="light"]');
+    r = await p.evaluate(() => ({ bg: getComputedStyle(document.body).backgroundColor, blur: getComputedStyle(document.querySelector('.card')).backdropFilter, meta: document.querySelector('meta[name="theme-color"]').content }));
+    ok(r.bg === 'rgb(241, 242, 244)' && r.blur === 'none' && r.meta === '#F1F2F4', 'light theme opaque ' + JSON.stringify(r));
+    ok(!errs.length, 'no page errors while switching themes ' + errs);
+    // Liquid Glass keeps the dark text palette: same contrast tokens as dark.
+    const tok = await p.evaluate(() => { document.documentElement.dataset.theme = 'glass'; const v = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(); return ['--text', '--muted', '--panel', '--accent-text', '--good', '--warn', '--bad'].map(v).join(' '); });
+    ok(tok === '#ECEEF1 #A3AAB5 #0A0C0F #5FF5CF #72D898 #F2B366 #FF9E94', 'glass text tokens = dark ' + tok);
+    // Edge to edge: insets from the manager move the content clear of the system bars.
+    const pad = await p.evaluate(() => {
+      const s = document.createElement('style'); s.textContent = ':root{--window-inset-top:40px;--window-inset-bottom:24px}'; document.head.appendChild(s);
+      return { main: getComputedStyle(document.querySelector('main')).paddingTop, tab: getComputedStyle(document.querySelector('.tabbar')).paddingBottom, htmlBg: getComputedStyle(document.documentElement).backgroundImage };
+    });
+    ok(pad.main === '56px' && pad.tab === '36px', 'insets applied top/bottom ' + JSON.stringify(pad));
+    ok(/mui\.kernelsu\.org\/internal\/insets\.css/.test(html) && html.indexOf('insets.css') < html.indexOf('<link rel="stylesheet" href="style.css">'), 'insets stylesheet requested before style.css');
+    await ctx.close();
+    for (const w of [320, 360, 412]) {
+      const c = await open(browser, { width: w, storage: { 'krizygisk.theme': 'glass' } });
+      const g = await c.p.evaluate(() => { const h = document.querySelector('.header').getBoundingClientRect(); const t = document.getElementById('theme-toggle').getBoundingClientRect(); const rl = document.getElementById('btn-reload').getBoundingClientRect(); return { sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, inside: t.right <= h.right + 0.5 && rl.right <= h.right + 0.5 && t.right <= rl.left }; });
+      ok(g.sw <= g.cw && g.inside, `header fits at ${w}px with the switch ` + JSON.stringify(g));
+      if (SHOTS && w === 360) await c.p.screenshot({ path: path.join(SHOTS, 'krizygisk-glass-360.png'), fullPage: false });
       await c.ctx.close();
     }
   }

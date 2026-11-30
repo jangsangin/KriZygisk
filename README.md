@@ -53,7 +53,7 @@ It keeps everything its base already does: NyaZygisk's ZN API support and trace 
 | 🧾 **Transactional reloads** | Size-bounded, validated reads. The last-known-good list survives a broken or half-written file, and a generation guard keeps stale answers out of the flag cache. |
 | 🟢 **Status at a glance** | The module card shows `[🟢 KriZygisk · 🛰️ Monitor ✅ · 🧬 Zygote 64-bit ✅]`. In the WebUI you also see the watcher mode, reload counters and the last error code. |
 | 🧪 **Safe resetprop for OnePlus** | Opt-in, **off by default**. Four allowlisted properties only, a OnePlus device gate and a boot gate. Nothing is ever created or rewritten without need. |
-| 🎨 **WebUI** | Russian by default (English and Chinese selectable), true-black AMOLED dark theme in ASB green, 44 px touch targets, no background refresh. |
+| 🎨 **WebUI** | Russian by default (English and Chinese selectable). Dark AMOLED, light and **Liquid Glass** themes in ASB green, drawn edge to edge, 44 px touch targets, no background refresh. |
 | 🛡 **Fail-safe install** | One Zygisk at a time: the installer stops, and changes nothing, when another implementation is enabled. |
 | 📱 **Platforms** | KernelSU (including LKM late-load and emulated soft reboot), APatch, Magisk · `arm64-v8a`, `armeabi-v7a`, `x86_64`, `riscv64` · Android 7.1+ · HyperOS `hyos_spawner`. |
 
@@ -90,6 +90,7 @@ The NyaZygisk column of the original comparison applies to KriZygisk as well. A 
 ## 🎛 WebUI
 
 - **Overview.** Monitor, Zygote and daemon state; root, ROM, kernel and ABI; active modules labelled `Zygisk` / `ZN` with their targets and companions.
+- **Theme.** The switch in the header: dark (AMOLED), light or Liquid Glass. The choice is remembered; until you pick one the page follows the system.
 - **Settings.** Anonymous memory, custom linker, PLT hook engine and language. Settings are stored in `/data/system_de/nyazygisk/config.prop` and apply to apps started afterwards.
 - **App exclusion.** Search and filter. Apps that share a UID are grouped, and apps that need a restart are marked.
 - **config.prop watcher.** Mode (`inotify` / degraded), watch state, reloads and the last error.
@@ -169,6 +170,7 @@ Requires JDK 21, Android SDK 37 with NDK `27.2.12479018` and CMake 4.1.2, plus R
 (cd zygiskd/hosttest && cargo test)            # config watcher, reload contract, cache ordering (host)
 sh module/test/safe-resetprop/run.sh           # safe resetprop with a mock resetprop
 node module/test/webui/run.js                  # WebUI in Chromium (Playwright)
+loader/test/zn_hook_host/run.sh                # ZN pltHook with real LSPlt + YukiPLT (host, plain + ASan/UBSan)
 ```
 
 ## 🙏 Credits

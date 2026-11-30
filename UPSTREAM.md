@@ -120,6 +120,17 @@ upstream authors.
    the C++ sources of `36da78a`, and requires identical transcripts; the C build also runs under
    ASan + UBSan.
 
+13. **Lighter build and launches.**
+   - `zygiskd` uses `anyhow` without its `std` feature: errors and their context are unchanged,
+     but std's backtrace symbolizer (gimli, addr2line, rustc_demangle, libunwind) is no longer
+     linked; panics already abort without unwinding. arm64 `zygiskd` 359,968 -> 231,880 bytes.
+   - Release builds ship the WebUI without indentation, blank lines and comments (line by
+     line, so every line break stays); the WebUI test suite runs against that output too.
+   - Zygote reads `config.prop` once right before a fork or specialize; the new process answers
+     the custom-linker and anonymous-memory questions for every module it loads from that copy
+     instead of opening the file again per module (`take_config_snapshot`, `clean.cpp`).
+   - Installed on arm64 (binaries, scripts, WebUI): 1,017,399 -> 871,909 bytes.
+
 ## Credits
 
 NeoZygisk — JingMatrix and contributors. NyaZygisk — NkBe and contributors. KriZygisk adds the

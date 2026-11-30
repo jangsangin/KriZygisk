@@ -58,6 +58,25 @@ void clean_linker_trace(const char *path, size_t loaded_modules, size_t unloaded
 }
 
 // True if config.prop contains a line matching exactly "key=value".
+// One pass over config.prop: whether each listed "key=value" line is present.
+static void config_lines_present(const char *const *needles, bool *found, size_t n) {
+    for (size_t i = 0; i < n; i++) found[i] = false;
+    FILE *fp = fopen(kConfigPath, "re");
+    if (fp == nullptr) return;
+    char line[128];
+    while (fgets(line, sizeof(line), fp) != nullptr) {
+        char *end = line + strlen(line);
+        while (end > line && (end[-1] == '\n' || end[-1] == '\r' || end[-1] == ' ' ||
+                              end[-1] == '\t')) {
+            *--end = '\0';
+        }
+        for (size_t i = 0; i < n; i++) {
+            if (!found[i] && strcmp(line, needles[i]) == 0) found[i] = true;
+        }
+    }
+    fclose(fp);
+}
+
 static bool config_line_present(const char *key, const char *value) {
     FILE *fp = fopen(kConfigPath, "re");
     if (fp == nullptr) return false;
@@ -91,6 +110,47 @@ bool is_custom_linker_enabled() { return config_line_present("custom_linker", "1
 
 // PLT hook engine for ZN modules: yukiplt (default), bytehook, or lsplt.
 bool is_lsplt_engine_configured() { return config_line_present("plt_engine", "lsplt"); }
+
+// Per-launch snapshot. Zygote reads config.prop once right before it forks (or specializes)
+// and the new process answers every later question - one per loaded module, plus the ZN
+// loader's - from that copy instead of opening config.prop again each time. The copy is
+// only used by the process it was taken for: a fork child (pid differs from the taker's
+// pid), or the specialized process itself. Zygote keeps reading the file directly.
+namespace {
+struct ConfigSnapshot {
+    pid_t taker = 0;
+    bool for_child = false;
+    bool anonymous_memory = false;
+    bool custom_linker = false;
+};
+ConfigSnapshot g_config_snapshot;
+
+bool snapshot_applies() {
+    const ConfigSnapshot &s = g_config_snapshot;
+    if (s.taker == 0) return false;
+    return s.for_child ? getpid() != s.taker : getpid() == s.taker;
+}
+}  // namespace
+
+void take_config_snapshot(bool for_child) {
+    static const char *const kNeedles[] = {"anonymous_memory=1", "custom_linker=1"};
+    bool found[2];
+    config_lines_present(kNeedles, found, 2);
+    g_config_snapshot.anonymous_memory = found[0];
+    g_config_snapshot.custom_linker = found[1];
+    g_config_snapshot.for_child = for_child;
+    g_config_snapshot.taker = getpid();
+}
+
+bool config_snapshot_anonymous_memory() { return g_config_snapshot.anonymous_memory; }
+
+bool config_anonymous_memory() {
+    return snapshot_applies() ? g_config_snapshot.anonymous_memory : is_anonymous_memory_enabled();
+}
+
+bool config_custom_linker() {
+    return snapshot_applies() ? g_config_snapshot.custom_linker : is_custom_linker_enabled();
+}
 
 static size_t page_size() {
     long sz = sysconf(_SC_PAGESIZE);

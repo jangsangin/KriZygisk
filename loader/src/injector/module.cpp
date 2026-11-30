@@ -585,7 +585,8 @@ void ZygiskContext::nativeSpecializeAppProcess_pre() {
     child_process = true;
     process = env->GetStringUTFChars(args.app->nice_name, nullptr);
     LOGV("pre specialize [%s]", process);
-    g_hook->anonymous_memory_enabled = is_anonymous_memory_enabled();
+    take_config_snapshot(/*for_child=*/false);
+    g_hook->anonymous_memory_enabled = config_anonymous_memory();
     zn::initHookEngine();
     // App specialize does not check FD
     flags |= SKIP_CLOSE_LOG_PIPE;
@@ -600,7 +601,8 @@ void ZygiskContext::nativeSpecializeAppProcess_post() {
 
 void ZygiskContext::nativeForkSystemServer_pre() {
     LOGV("pre forkSystemServer");
-    g_hook->anonymous_memory_enabled = is_anonymous_memory_enabled();
+    take_config_snapshot(/*for_child=*/true);
+    g_hook->anonymous_memory_enabled = config_snapshot_anonymous_memory();
     flags |= SERVER_FORK_AND_SPECIALIZE;
 
     for (auto &map : g_hook->cached_map_infos) {
@@ -670,7 +672,8 @@ bool abort_zygote_unmount(const std::vector<mount_info> &traces, uint32_t info_f
 void ZygiskContext::nativeForkAndSpecialize_pre() {
     process = env->GetStringUTFChars(args.app->nice_name, nullptr);
     LOGV("pre forkAndSpecialize [%s]", process);
-    g_hook->anonymous_memory_enabled = is_anonymous_memory_enabled();
+    take_config_snapshot(/*for_child=*/true);
+    g_hook->anonymous_memory_enabled = config_snapshot_anonymous_memory();
     flags |= APP_FORK_AND_SPECIALIZE;
 
     if (!g_hook->kernel_hiding && g_hook->zygote_unmounted_times < 5 &&

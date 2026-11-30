@@ -14,12 +14,12 @@ void *Dlopen(int memfd, const char *name, bool *via_system) {
     // loader is never invoked, not even attempted, so a module that
     // only fails on this device still has a plain android_dlopen_ext path with
     // none of the custom linker's code anywhere near it.
-    if (is_custom_linker_enabled()) {
+    if (config_custom_linker()) {
         // Map into anonymous memory (no memfd trace in /proc/self/maps) when the
         // device/config allows anonymous executable memory; otherwise map
         // file-backed from the memfd, matching the regular loader's behaviour where
         // execmem is denied.
-        const bool anonymous = is_anonymous_memory_enabled();
+        const bool anonymous = config_anonymous_memory();
         linker::LoadError err = linker::LoadError::kNone;
         if (void *h = linker::Dlopen(memfd, name, anonymous, &err)) {
             *via_system = false;

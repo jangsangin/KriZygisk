@@ -104,6 +104,24 @@ androidComponents.onVariants { variant ->
                     .joinToString(separator = "\n", postfix = "\n")
             )
 
+            // Release WebUI ships without indentation, blank lines and comments (the sources stay
+            // readable). Line-based on purpose: every line keeps its line break, so JavaScript's
+            // automatic semicolons and the HTML templates' whitespace between tags read the same.
+            if (buildTypeLowered == "release") {
+                val webroot = moduleDir.get().dir("webroot").asFile
+                fun squeeze(text: String, dropSlashComments: Boolean) = text.lines()
+                    .map { it.trim() }
+                    .filterNot { it.isEmpty() || (dropSlashComments && it.startsWith("//")) }
+                    .joinToString(separator = "\n", postfix = "\n")
+                webroot.listFiles()?.forEach { f ->
+                    when (f.extension) {
+                        "js" -> f.writeText(squeeze(f.readText(), true))
+                        "css" -> f.writeText(squeeze(f.readText().replace(Regex("/\\*[\\s\\S]*?\\*/"), ""), false))
+                        "html" -> f.writeText(squeeze(f.readText().replace(Regex("<!--[\\s\\S]*?-->"), ""), true))
+                    }
+                }
+            }
+
             fileTree(moduleDir).visit {
                 if (isDirectory) return@visit
                 val md = MessageDigest.getInstance("SHA-256")

@@ -137,7 +137,7 @@ void loadAllModules(unsigned char connect_retry) {
 
     size_t system_loaded = 0;
     size_t system_unloaded = 0;
-    const bool anon_mem = is_anonymous_memory_enabled();
+    const bool anon_mem = config_anonymous_memory();
     for (const auto& entry : plan) {
         if (entry.lib_fd.get() < 0) continue;
         bool via_system = false;

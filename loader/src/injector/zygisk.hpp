@@ -34,6 +34,15 @@ bool is_anonymous_memory_enabled();
 bool is_custom_linker_enabled();
 bool is_lsplt_engine_configured();
 
+// Reads anonymous_memory and custom_linker once for the process about to start: with
+// `for_child` the fork child uses the copy, otherwise the calling process itself.
+void take_config_snapshot(bool for_child);
+// The snapshot's value where it applies to this process, else a fresh read of config.prop.
+bool config_anonymous_memory();
+bool config_custom_linker();
+// The last snapshot's anonymous_memory, whoever took it (Zygote's own view right before a fork).
+bool config_snapshot_anonymous_memory();
+
 struct SavedCfiShadow {
     uintptr_t dst_addr = 0;
     std::vector<uint8_t> shadow_data;

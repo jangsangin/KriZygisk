@@ -177,9 +177,10 @@ if [ -f "$WORK_DIR/spoof.prop" ]; then
   chown root:root "$WORK_DIR/spoof.prop"
 fi
 
+# Only the directories this ABI fills: a 64-bit install used to carry an empty lib/ (one more
+# directory entry in the manager's size and in the module tree, nothing in it).
 mkdir "$MODPATH/bin"
-mkdir "$MODPATH/lib"
-mkdir "$MODPATH/lib64"
+if [ "$ARCH" = "arm" ]; then mkdir "$MODPATH/lib"; else mkdir "$MODPATH/lib64"; fi
 
 if [ "$ARCH" = "x64" ]; then
   ui_print "- Extracting x64 libraries"
@@ -223,8 +224,8 @@ fi
 
 ui_print "- Setting permissions"
 set_perm_recursive "$MODPATH/bin" 0 0 0755 0755
-set_perm_recursive "$MODPATH/lib" 0 0 0755 0644 u:object_r:system_lib_file:s0
-set_perm_recursive "$MODPATH/lib64" 0 0 0755 0644 u:object_r:system_lib_file:s0
+[ -d "$MODPATH/lib" ] && set_perm_recursive "$MODPATH/lib" 0 0 0755 0644 u:object_r:system_lib_file:s0
+[ -d "$MODPATH/lib64" ] && set_perm_recursive "$MODPATH/lib64" 0 0 0755 0644 u:object_r:system_lib_file:s0
 set_perm_recursive "$MODPATH/webroot" 0 0 0755 0644
 set_perm "$MODPATH/late-load.sh" 0 0 0755
 

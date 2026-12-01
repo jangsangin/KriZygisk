@@ -1,0 +1,722 @@
+{
+ "language": {
+  "en": "Language",
+  "ko": "언어"
+ },
+ "tabs": {
+  "en": "Tabs",
+  "ko": "탭"
+ },
+ "tab_overview": {
+  "en": "Overview",
+  "ko": "개요"
+ },
+ "tab_apps": {
+  "en": "Apps",
+  "ko": "앱"
+ },
+ "info": {
+  "en": "Device & environment",
+  "ko": "기기 및 환경"
+ },
+ "modules": {
+  "en": "Active modules",
+  "ko": "활성 모듈"
+ },
+ "settings": {
+  "en": "Settings",
+  "ko": "설정"
+ },
+ "monitor": {
+  "en": "Monitor",
+  "ko": "모니터"
+ },
+ "zygote": {
+  "en": "Zygote",
+  "ko": "Zygote"
+ },
+ "daemon": {
+  "en": "Daemon",
+  "ko": "데몬"
+ },
+ "root": {
+  "en": "Root",
+  "ko": "Root"
+ },
+ "rom": {
+  "en": "System",
+  "ko": "시스템"
+ },
+ "asb_module": {
+  "en": "ASB module",
+  "ko": "ASB 모듈"
+ },
+ "asb_absent": {
+  "en": "Not installed",
+  "ko": "설치되지 않음"
+ },
+ "asb_enabled": {
+  "en": "Enabled",
+  "ko": "사용 중"
+ },
+ "asb_disabled": {
+  "en": "Disabled",
+  "ko": "사용 안 함"
+ },
+ "asb_remove": {
+  "en": "Will be removed after reboot",
+  "ko": "재부팅 후 제거됨"
+ },
+ "asb_zy_present": {
+  "en": "ASB's Zygisk part is installed; its link status is shown in ASB",
+  "ko": "ASB의 Zygisk 구성 요소가 설치되어 있습니다. 연결 상태는 ASB에서 표시됩니다"
+ },
+ "asb_zy_parked": {
+  "en": "ASB's Zygisk part is parked (zygisk.off)",
+  "ko": "ASB의 Zygisk 구성 요소가 보류되어 있습니다 (zygisk.off)"
+ },
+ "asb_zy_absent": {
+  "en": "ASB's Zygisk part is not installed",
+  "ko": "ASB의 Zygisk 구성 요소가 설치되지 않았습니다"
+ },
+ "asb_hint_absent": {
+  "en": "AutoSystemBoost is a tuning module; KriZygisk is its Zygisk provider",
+  "ko": "AutoSystemBoost는 튜닝 모듈이며, KriZygisk가 Zygisk 제공자입니다"
+ },
+ "kernel": {
+  "en": "Kernel",
+  "ko": "커널"
+ },
+ "crash_protection": {
+  "en": "Crash protection",
+  "ko": "충돌 보호"
+ },
+ "crash_protection_hint": {
+  "en": "A module that crashes Zygote or system_server is turned off until reboot",
+  "ko": "Zygote 또는 system_server를 충돌시킨 모듈은 재부팅할 때까지 꺼집니다"
+ },
+ "denylist_mode": {
+  "en": "DenyList apps",
+  "ko": "DenyList 앱"
+ },
+ "denylist_mode_0": {
+  "en": "Ignore",
+  "ko": "무시"
+ },
+ "denylist_mode_1": {
+  "en": "No modules",
+  "ko": "모듈 없음"
+ },
+ "denylist_mode_2": {
+  "en": "With modules",
+  "ko": "모듈 포함"
+ },
+ "denylist_hint_0": {
+  "en": "KriZygisk does not unmount them and loads modules",
+  "ko": "KriZygisk가 마운트를 해제하지 않고 모듈을 로드합니다"
+ },
+ "denylist_hint_1": {
+  "en": "Unmount and load no modules",
+  "ko": "마운트를 해제하고 모듈을 로드하지 않습니다"
+ },
+ "denylist_hint_2": {
+  "en": "Unmount and load modules",
+  "ko": "마운트를 해제하고 모듈을 로드합니다"
+ },
+ "dmesg_log": {
+  "en": "Log to dmesg",
+  "ko": "dmesg에 기록"
+ },
+ "dmesg_log_hint": {
+  "en": "Key events are copied to the kernel log and survive a crash",
+  "ko": "주요 이벤트가 커널 로그에 복사되어 충돌 후에도 남습니다"
+ },
+ "ms_loaded": {
+  "en": "Loaded",
+  "ko": "로드됨"
+ },
+ "ms_dlopen_failed": {
+  "en": "Failed to load",
+  "ko": "로드 실패"
+ },
+ "ms_no_entry": {
+  "en": "No entry point",
+  "ko": "진입점 없음"
+ },
+ "ms_rejected": {
+  "en": "Rejected",
+  "ko": "거부됨"
+ },
+ "ms_suspended": {
+  "en": "Off until reboot",
+  "ko": "재부팅 전까지 꺼짐"
+ },
+ "suspended_banner": {
+  "en": "{names}: crashed Zygote or system_server, off until reboot",
+  "ko": "{names}: Zygote 또는 system_server를 충돌시켜 재부팅 전까지 꺼짐"
+ },
+ "diagnostics": {
+  "en": "Diagnostics",
+  "ko": "진단"
+ },
+ "report_hint": {
+  "en": "The report is saved to Downloads only when you tap: status, the KriZygisk log and the previous boot's Zygote and system_server crashes. The exclusion list is not included.",
+  "ko": "보고서는 버튼을 누를 때만 다운로드 폴더에 저장됩니다: 상태, KriZygisk 로그, 이전 부팅의 Zygote 및 system_server 충돌. 제외 목록은 포함되지 않습니다."
+ },
+ "report_button": {
+  "en": "Create report",
+  "ko": "보고서 만들기"
+ },
+ "report_saved": {
+  "en": "Report saved to Downloads",
+  "ko": "보고서를 다운로드 폴더에 저장했습니다"
+ },
+ "report_failed": {
+  "en": "Could not create the report",
+  "ko": "보고서를 만들 수 없습니다"
+ },
+ "hiding": {
+  "en": "Hiding",
+  "ko": "숨김"
+ },
+ "hiding_kernel": {
+  "en": "Kernel",
+  "ko": "커널"
+ },
+ "hiding_sub_kernel": {
+  "en": "The kernel unmounts; KriZygisk does not repeat it",
+  "ko": "커널이 마운트를 해제하며 KriZygisk는 반복하지 않습니다"
+ },
+ "hiding_sub_own": {
+  "en": "KriZygisk unmounts",
+  "ko": "KriZygisk가 마운트를 해제합니다"
+ },
+ "mem": {
+  "en": "KriZygisk memory: {m} MB",
+  "ko": "KriZygisk 메모리: {m} MB"
+ },
+ "mem_parts": {
+  "en": "monitor {a} · daemon {b}",
+  "ko": "모니터 {a} · 데몬 {b}"
+ },
+ "mem_comp": {
+  "en": "companions {c}",
+  "ko": "컴패니언 {c}"
+ },
+ "sdk": {
+  "en": "SDK",
+  "ko": "SDK"
+ },
+ "abi": {
+  "en": "ABI",
+  "ko": "ABI"
+ },
+ "running": {
+  "en": "Running",
+  "ko": "실행 중"
+ },
+ "tracing": {
+  "en": "Tracing",
+  "ko": "추적 중"
+ },
+ "exec_gate": {
+  "en": "Exec gate",
+  "ko": "Exec 게이트"
+ },
+ "stopped": {
+  "en": "Stopped",
+  "ko": "중지됨"
+ },
+ "exited": {
+  "en": "Exited",
+  "ko": "종료됨"
+ },
+ "injected": {
+  "en": "Injected",
+  "ko": "주입됨"
+ },
+ "not_injected": {
+  "en": "Not injected",
+  "ko": "주입되지 않음"
+ },
+ "crashed": {
+  "en": "Crashed",
+  "ko": "충돌함"
+ },
+ "unknown": {
+  "en": "Unknown",
+  "ko": "알 수 없음"
+ },
+ "status_ok": {
+  "en": "All systems working",
+  "ko": "모두 정상 작동"
+ },
+ "status_ok_hint": {
+  "en": "Every component is injected and running",
+  "ko": "모든 구성 요소가 주입되어 실행 중입니다"
+ },
+ "status_warn": {
+  "en": "Partially working",
+  "ko": "일부만 작동"
+ },
+ "status_warn_hint": {
+  "en": "Some components are not running; modules may not load",
+  "ko": "일부 구성 요소가 실행되지 않아 모듈이 로드되지 않을 수 있습니다"
+ },
+ "status_down": {
+  "en": "Not working",
+  "ko": "작동하지 않음"
+ },
+ "status_down_hint": {
+  "en": "Zygisk is not active. Try rebooting the device",
+  "ko": "Zygisk가 활성화되지 않았습니다. 기기를 재부팅해 보세요"
+ },
+ "status_unknown": {
+  "en": "Status unknown",
+  "ko": "상태 알 수 없음"
+ },
+ "status_unknown_hint": {
+  "en": "The current status could not be read",
+  "ko": "현재 상태를 읽을 수 없습니다"
+ },
+ "reload": {
+  "en": "Reload",
+  "ko": "새로고침"
+ },
+ "theme": {
+  "en": "Theme",
+  "ko": "테마"
+ },
+ "theme_dark": {
+  "en": "Dark",
+  "ko": "다크"
+ },
+ "theme_light": {
+  "en": "Light",
+  "ko": "라이트"
+ },
+ "theme_glass": {
+  "en": "Liquid Glass",
+  "ko": "Liquid Glass"
+ },
+ "modules_none": {
+  "en": "No active Zygisk modules",
+  "ko": "활성 Zygisk 모듈 없음"
+ },
+ "target": {
+  "en": "Target",
+  "ko": "대상"
+ },
+ "by_author": {
+  "en": "by",
+  "ko": "작성자"
+ },
+ "reloaded": {
+  "en": "Reloaded",
+  "ko": "새로고침함"
+ },
+ "safe_title": {
+  "en": "Safe mode",
+  "ko": "안전 모드"
+ },
+ "safe_hint": {
+  "en": "Zygisk is off: {n} boots in a row did not complete. A report keeps their evidence.",
+  "ko": "Zygisk가 꺼져 있습니다: 부팅이 {n}회 연속 완료되지 않았습니다. 보고서에 그 증거가 남아 있습니다."
+ },
+ "safe_retry": {
+  "en": "Try again",
+  "ko": "다시 시도"
+ },
+ "safe_cleared": {
+  "en": "KriZygisk starts again after a reboot",
+  "ko": "재부팅 후 KriZygisk가 다시 시작됩니다"
+ },
+ "saved": {
+  "en": "Saved",
+  "ko": "저장됨"
+ },
+ "load_failed": {
+  "en": "Failed to read module status",
+  "ko": "모듈 상태를 읽지 못했습니다"
+ },
+ "save_failed": {
+  "en": "Failed to save setting",
+  "ko": "설정을 저장하지 못했습니다"
+ },
+ "bridge_missing": {
+  "en": "No supported WebUI bridge detected",
+  "ko": "지원되는 WebUI 브리지를 찾을 수 없습니다"
+ },
+ "anonymous_memory": {
+  "en": "Anonymous memory",
+  "ko": "익명 메모리"
+ },
+ "anonymous_memory_hint": {
+  "en": "Hide module mappings after specialization. Costs memory: every app keeps its own copy of the modules' code",
+  "ko": "특수화 후 모듈 매핑을 숨깁니다. 메모리를 더 사용합니다: 앱마다 모듈 코드의 사본을 따로 가집니다"
+ },
+ "custom_linker": {
+  "en": "Custom linker",
+  "ko": "사용자 지정 링커"
+ },
+ "custom_linker_hint": {
+  "en": "Load modules without the system linker (experimental). KriZygisk's library then stays loaded in apps",
+  "ko": "시스템 링커 없이 모듈을 로드합니다 (실험적). 이 경우 KriZygisk 라이브러리가 앱에 계속 로드된 채로 남습니다"
+ },
+ "plt_engine": {
+  "en": "PLT hook engine",
+  "ko": "PLT 후킹 엔진"
+ },
+ "plt_engine_hint": {
+  "en": "Hook implementation for ZN modules",
+  "ko": "ZN 모듈용 후킹 구현"
+ },
+ "app_exclude": {
+  "en": "App exclusion",
+  "ko": "앱 제외"
+ },
+ "app_exclude_hint": {
+  "en": "Checked user apps load no Zygisk modules. System apps cannot be excluded. Changes take effect the next time the app starts.",
+  "ko": "선택한 사용자 앱에는 Zygisk 모듈이 로드되지 않습니다. 시스템 앱은 제외할 수 없습니다. 변경 사항은 앱을 다음에 시작할 때 적용됩니다."
+ },
+ "exclude_unmount": {
+  "en": "Unmount for excluded apps",
+  "ko": "제외된 앱의 마운트 해제"
+ },
+ "exclude_unmount_hint": {
+  "en": "Also hide module mounts, like the DenyList",
+  "ko": "DenyList처럼 모듈 마운트도 숨깁니다"
+ },
+ "search_apps": {
+  "en": "Search name or package",
+  "ko": "이름 또는 패키지 검색"
+ },
+ "user_apps": {
+  "en": "User apps",
+  "ko": "사용자 앱"
+ },
+ "filter_all": {
+  "en": "All",
+  "ko": "전체"
+ },
+ "filter_excluded": {
+  "en": "Excluded",
+  "ko": "제외됨"
+ },
+ "apps_loading": {
+  "en": "Loading apps…",
+  "ko": "앱 불러오는 중…"
+ },
+ "apps_failed": {
+  "en": "Failed to list apps",
+  "ko": "앱 목록을 가져오지 못했습니다"
+ },
+ "apps_none": {
+  "en": "No user apps",
+  "ko": "사용자 앱 없음"
+ },
+ "apps_no_match": {
+  "en": "No matching apps",
+  "ko": "일치하는 앱 없음"
+ },
+ "pending_restart": {
+  "en": "Restart app",
+  "ko": "앱 재시작 필요"
+ },
+ "shared_uid": {
+  "en": "Shares a UID with {n} other package(s); they switch together",
+  "ko": "다른 패키지 {n}개와 UID를 공유하므로 함께 전환됩니다"
+ },
+ "shared_uid_system": {
+  "en": "Shares a UID with a system package and cannot be excluded",
+  "ko": "시스템 패키지와 UID를 공유하므로 제외할 수 없습니다"
+ },
+ "companion": {
+  "en": "Companion",
+  "ko": "컴패니언"
+ },
+ "cancel": {
+  "en": "Cancel",
+  "ko": "취소"
+ },
+ "srp_title": {
+  "en": "Safe resetprop for OnePlus",
+  "ko": "OnePlus용 안전한 resetprop"
+ },
+ "srp_switch": {
+  "en": "Apply after every boot",
+  "ko": "부팅할 때마다 적용"
+ },
+ "srp_hint": {
+  "en": "Only the allowed safe properties, and only on a supported OnePlus. Off by default.",
+  "ko": "허용된 안전한 속성만, 지원되는 OnePlus에서만 변경합니다. 기본값은 꺼짐입니다."
+ },
+ "srp_state": {
+  "en": "State",
+  "ko": "상태"
+ },
+ "srp_counts": {
+  "en": "Result",
+  "ko": "결과"
+ },
+ "srp_counts_fmt": {
+  "en": "Changed {a} · already fine {o} · missing {m} · errors {e}",
+  "ko": "변경 {a} · 이미 정상 {o} · 없음 {m} · 오류 {e}"
+ },
+ "srp_counts_dry": {
+  "en": "Would change {w} · already fine {o} · missing {m} · errors {e}",
+  "ko": "변경 예정 {w} · 이미 정상 {o} · 없음 {m} · 오류 {e}"
+ },
+ "srp_dry": {
+  "en": "Preview",
+  "ko": "미리 보기"
+ },
+ "srp_apply": {
+  "en": "Apply now",
+  "ko": "지금 적용"
+ },
+ "srp_apply_confirm": {
+  "en": "Apply",
+  "ko": "적용"
+ },
+ "srp_confirm": {
+  "en": "Only the allowed properties will be changed, and only on a supported OnePlus. Continue?",
+  "ko": "허용된 속성만, 지원되는 OnePlus에서만 변경됩니다. 계속할까요?"
+ },
+ "srp_need_switch": {
+  "en": "Turn the switch on first",
+  "ko": "먼저 스위치를 켜세요"
+ },
+ "srp_legacy": {
+  "en": "An earlier spoof.prop was found: it is kept, but KriZygisk does not apply it.",
+  "ko": "이전 spoof.prop이 발견되었습니다. 보존되지만 KriZygisk는 적용하지 않습니다."
+ },
+ "srp_done": {
+  "en": "Done",
+  "ko": "완료"
+ },
+ "srp_failed": {
+  "en": "The action could not run",
+  "ko": "작업을 실행할 수 없습니다"
+ },
+ "srp_st_off": {
+  "en": "Off",
+  "ko": "꺼짐"
+ },
+ "srp_st_unsupported_device": {
+  "en": "Not a OnePlus: nothing is changed",
+  "ko": "OnePlus가 아님: 변경 없음"
+ },
+ "srp_st_unknown": {
+  "en": "The device could not be identified: nothing is changed",
+  "ko": "기기를 식별할 수 없음: 변경 없음"
+ },
+ "srp_st_conflicting": {
+  "en": "Device signals disagree: nothing is changed",
+  "ko": "기기 신호가 일치하지 않음: 변경 없음"
+ },
+ "srp_st_waiting_boot": {
+  "en": "The system has not finished booting: nothing was changed",
+  "ko": "시스템 부팅이 완료되지 않음: 변경하지 않았습니다"
+ },
+ "srp_st_dry_run": {
+  "en": "Preview: nothing was written",
+  "ko": "미리 보기: 기록하지 않았습니다"
+ },
+ "srp_st_already_ok": {
+  "en": "Everything is already fine: nothing was changed",
+  "ko": "모두 이미 정상: 변경하지 않았습니다"
+ },
+ "srp_st_applied": {
+  "en": "Applied",
+  "ko": "적용됨"
+ },
+ "srp_st_partial": {
+  "en": "Partly applied: some keys failed",
+  "ko": "일부 적용됨: 일부 키 실패"
+ },
+ "srp_st_error": {
+  "en": "Error: nothing was changed",
+  "ko": "오류: 변경하지 않았습니다"
+ },
+ "srp_st_error_no_resetprop": {
+  "en": "resetprop not found: nothing was changed",
+  "ko": "resetprop을 찾을 수 없음: 변경하지 않았습니다"
+ },
+ "srp_st_busy": {
+  "en": "Already running",
+  "ko": "이미 실행 중"
+ },
+ "srp_st_none": {
+  "en": "Has not run yet",
+  "ko": "아직 실행되지 않음"
+ },
+ "srp_k_already_ok": {
+  "en": "already fine",
+  "ko": "이미 정상"
+ },
+ "srp_k_skipped_absent": {
+  "en": "property missing: not created",
+  "ko": "속성 없음: 생성하지 않음"
+ },
+ "srp_k_would_set": {
+  "en": "would be set to {v}",
+  "ko": "{v}(으)로 설정 예정"
+ },
+ "srp_k_applied": {
+  "en": "set to {v}",
+  "ko": "{v}(으)로 설정됨"
+ },
+ "srp_k_error_read_mismatch": {
+  "en": "readers disagree: not changed",
+  "ko": "읽은 값이 일치하지 않음: 변경하지 않음"
+ },
+ "srp_k_error_write": {
+  "en": "write not confirmed",
+  "ko": "쓰기가 확인되지 않음"
+ },
+ "watch_title": {
+  "en": "config.prop watcher",
+  "ko": "config.prop 감시"
+ },
+ "watch_mode": {
+  "en": "Mode",
+  "ko": "모드"
+ },
+ "watch_state": {
+  "en": "Watch",
+  "ko": "감시"
+ },
+ "watch_last": {
+  "en": "Last reload",
+  "ko": "마지막 다시 읽기"
+ },
+ "watch_reloads": {
+  "en": "Reloads",
+  "ko": "다시 읽기"
+ },
+ "watch_events": {
+  "en": "Events",
+  "ko": "이벤트"
+ },
+ "watch_reloads_fmt": {
+  "en": "{t} total · {s} applied · {u} unchanged · {e} errors",
+  "ko": "총 {t} · 적용 {s} · 변경 없음 {u} · 오류 {e}"
+ },
+ "watch_events_fmt": {
+  "en": "{c} merged · {o} overflows · {r} re-watches",
+  "ko": "병합 {c} · 오버플로 {o} · 재감시 {r}"
+ },
+ "watch_hint": {
+  "en": "Updated when the page opens and when you tap Reload; nothing runs in the background.",
+  "ko": "페이지를 열 때와 새로고침을 누를 때 갱신되며, 백그라운드에서 실행되는 것은 없습니다."
+ },
+ "wm_inotify": {
+  "en": "Events (inotify)",
+  "ko": "이벤트 (inotify)"
+ },
+ "wm_degraded": {
+  "en": "No watcher: read on every request",
+  "ko": "감시 없음: 요청할 때마다 읽음"
+ },
+ "wm_error": {
+  "en": "Watcher stopped after an error: read on every request",
+  "ko": "오류로 감시 중지: 요청할 때마다 읽음"
+ },
+ "wm_starting": {
+  "en": "Starting",
+  "ko": "시작 중"
+ },
+ "wm_stopped": {
+  "en": "Stopped",
+  "ko": "중지됨"
+ },
+ "wm_missing": {
+  "en": "No status yet (the daemon has not written it)",
+  "ko": "아직 상태 없음 (데몬이 기록하지 않음)"
+ },
+ "ws_active": {
+  "en": "Directory watched",
+  "ko": "디렉터리 감시 중"
+ },
+ "ws_ancestor": {
+  "en": "Waiting for the directory to appear",
+  "ko": "디렉터리가 생기기를 기다리는 중"
+ },
+ "ws_lost": {
+  "en": "Not watched",
+  "ko": "감시하지 않음"
+ },
+ "wr_initial": {
+  "en": "First load",
+  "ko": "첫 로드"
+ },
+ "wr_applied": {
+  "en": "Applied",
+  "ko": "적용됨"
+ },
+ "wr_unchanged": {
+  "en": "No change",
+  "ko": "변경 없음"
+ },
+ "wr_error": {
+  "en": "Refused: the last good list stays",
+  "ko": "거부됨: 마지막 정상 목록 유지"
+ },
+ "wr_none": {
+  "en": "Not yet",
+  "ko": "아직 없음"
+ },
+ "we_io": {
+  "en": "read error",
+  "ko": "읽기 오류"
+ },
+ "we_permission": {
+  "en": "no access",
+  "ko": "접근 권한 없음"
+ },
+ "we_too_large": {
+  "en": "file too large",
+  "ko": "파일이 너무 큼"
+ },
+ "we_not_utf8": {
+  "en": "not UTF-8",
+  "ko": "UTF-8이 아님"
+ },
+ "we_nul": {
+  "en": "NUL byte in the file",
+  "ko": "파일에 NUL 바이트 있음"
+ },
+ "we_malformed": {
+  "en": "damaged line",
+  "ko": "손상된 줄"
+ },
+ "we_bad_package": {
+  "en": "invalid package name",
+  "ko": "잘못된 패키지 이름"
+ },
+ "we_bad_value": {
+  "en": "invalid value",
+  "ko": "잘못된 값"
+ },
+ "we_packages_list": {
+  "en": "packages.list unreadable",
+  "ko": "packages.list를 읽을 수 없음"
+ },
+ "we_inotify_init": {
+  "en": "inotify unavailable",
+  "ko": "inotify 사용 불가"
+ },
+ "we_watch_add": {
+  "en": "could not add the watch",
+  "ko": "감시를 추가할 수 없음"
+ },
+ "we_poll": {
+  "en": "event wait failed",
+  "ko": "이벤트 대기 실패"
+ },
+ "we_read": {
+  "en": "event read failed",
+  "ko": "이벤트 읽기 실패"
+ }
+}

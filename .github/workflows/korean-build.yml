@@ -1,0 +1,193 @@
+name: Korean build
+run-name: Korean build (${{ inputs.ref || 'latest upstream release' }})
+
+# Every day: if krilikd-factory/KriZygisk has published a release that has no Korean build here
+# yet, check it out, add Korean (apply_korean.py), build the module ZIP and publish it as
+# release "<version>-ko" in this repository. update.json on this branch then points root
+# managers at it, so a module installed from here updates to the next Korean build.
+# Run by hand with ref = master (or a branch, tag or commit) to build unreleased upstream code
+# as a pre-release; such builds do not change update.json.
+
+on:
+  schedule:
+    - cron: '23 19 * * *'
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Upstream ref to build (empty = latest upstream release)'
+        type: string
+        default: ''
+      force:
+        description: 'Rebuild even if this Korean release already exists'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: korean-build
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: krilikd-factory/KriZygisk
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout tools (this branch)
+        uses: actions/checkout@v4
+        with:
+          path: tools
+
+      - name: Pick the upstream ref
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          if [ -n "$REF" ]; then
+            echo "ref=$REF" >> "$GITHUB_OUTPUT"; echo "stable=false" >> "$GITHUB_OUTPUT"
+          else
+            tag=$(gh api "repos/$UPSTREAM/releases/latest" --jq .tag_name)
+            echo "Latest upstream release: $tag"
+            echo "ref=$tag" >> "$GITHUB_OUTPUT"; echo "stable=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout upstream
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.UPSTREAM }}
+          ref: ${{ steps.pick.outputs.ref }}
+          path: src
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Release name
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STABLE: ${{ steps.pick.outputs.stable }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          set -euo pipefail
+          ver=$(sed -n 's/^val verName by extra("\(v[^"]*\)").*/\1/p' src/build.gradle.kts | head -n 1)
+          [ -n "$ver" ] || { echo "::error::verName not found"; exit 1; }
+          if [ "$STABLE" = true ]; then tag="$ver-ko"; else tag="$ver-ko-$(git -C src rev-parse --short HEAD)"; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            if [ "$FORCE" = true ]; then
+              gh release delete "$tag" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag
+            else
+              echo "$tag is already built; nothing to do." | tee -a "$GITHUB_STEP_SUMMARY"
+              echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
+      - name: Add Korean
+        if: steps.meta.outputs.skip == 'false'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -n "$ANTHROPIC_API_KEY" ]; then pip install --quiet anthropic; fi
+          python3 tools/apply_korean.py src --ko tools/ko.json --version-suffix=-ko \
+            --update-json "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/korean/update.json"
+          cd src
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # One local commit: versionCode (the commit count) is then above the upstream build.
+          git commit -qam "Korean WebUI"
+
+      - name: Setup Java
+        if: steps.meta.outputs.skip == 'false'
+        uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: "21"
+
+      - name: Android SDK 37, NDK 27.2
+        if: steps.meta.outputs.skip == 'false'
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.2.12479018" > /dev/null
+
+      - name: Rust nightly
+        if: steps.meta.outputs.skip == 'false'
+        working-directory: src
+        run: |
+          rustup toolchain install nightly --profile minimal -c rust-src -t aarch64-linux-android,x86_64-linux-android,armv7-linux-androideabi
+          rustup override set nightly
+
+      - name: Install cargo-ndk
+        if: steps.meta.outputs.skip == 'false'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+
+      - name: Build release ZIP
+        if: steps.meta.outputs.skip == 'false'
+        id: build
+        working-directory: src
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon zipRelease
+          cd module/build/outputs/release
+          set -- KriZygisk-v*-release.zip
+          [ "$#" = 1 ] && [ -f "$1" ] || { echo "::error::expected exactly one release ZIP"; exit 1; }
+          sha256sum -c "$1.sha256"
+          echo "zip=$PWD/$1" >> "$GITHUB_OUTPUT"
+
+      - name: Publish
+        if: steps.meta.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          ZIP: ${{ steps.build.outputs.zip }}
+          REF: ${{ steps.pick.outputs.ref }}
+          STABLE: ${{ steps.pick.outputs.stable }}
+        run: |
+          set -euo pipefail
+          sha=$(git -C src rev-parse HEAD~1)
+          {
+            echo "🇰🇷 Korean build of KriZygisk \`$REF\` (upstream commit $sha)."
+            echo
+            echo "WebUI: 한국어 added. Everything else is upstream as released."
+            [ "$STABLE" = true ] && echo && echo "Upstream notes: https://github.com/$UPSTREAM/releases/tag/$REF"
+          } > notes.md
+          extra=(--latest)
+          [ "$STABLE" = true ] || extra=(--prerelease --latest=false)
+          gh release create "$TAG" "$ZIP" "$ZIP.sha256" -R "$GITHUB_REPOSITORY" \
+            --target "${{ github.sha }}" --title "🧬 KriZygisk $TAG" --notes-file notes.md "${extra[@]}"
+          echo "Published $(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json url --jq .url)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Update update.json and ko.json on this branch
+        if: steps.meta.outputs.skip == 'false'
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          ZIP: ${{ steps.build.outputs.zip }}
+          STABLE: ${{ steps.pick.outputs.stable }}
+        working-directory: tools
+        run: |
+          set -euo pipefail
+          if [ "$STABLE" = true ]; then
+            code=$(unzip -p "$ZIP" module.prop | sed -n 's/^versionCode=//p' | tr -cd '0-9')
+            [ -n "$code" ] || { echo "::error::no versionCode in the ZIP"; exit 1; }
+            printf '{\n  "version": "%s",\n  "versionCode": %s,\n  "zipUrl": "%s",\n  "changelog": "%s"\n}\n' \
+              "$TAG" "$code" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/$(basename "$ZIP")" \
+              "https://raw.githubusercontent.com/$UPSTREAM/master/docs/CHANGELOG.md" > update.json
+          fi
+          git add -A update.json ko.json 2>/dev/null || git add -A ko.json
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qm "Korean build $TAG"
+          for i in 1 2 3; do
+            git pull --rebase -q origin korean && git push -q origin HEAD:korean && exit 0
+            sleep 5
+          done
+          echo "::error::could not push to the korean branch"; exit 1

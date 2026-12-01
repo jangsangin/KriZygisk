@@ -38,13 +38,15 @@ KriZygisk injects into Zygote with `ptrace`. It loads **Magisk Zygisk API** modu
 
 What sets it apart:
 
-> 🍃 **Quiet when idle.** Exclusion changes are picked up through Linux inotify; there is no once-a-second polling.
+> 🛟 **Keeps your phone booting.** If a module crashes Zygote or system_server, KriZygisk turns off only that module until reboot; the rest keep working. Bootloop protection per module.
 >
-> 🧾 **Honest.** A bad config never wipes your exclusion list. The WebUI shows the real state of the watcher, including when it is degraded.
+> 🚪 **Works with the KRILIKD kernel.** With the kernel's exec gate, Zygote is caught right as it starts, without tracing init all boot. With SUSFS, unmounting is left to the kernel and not done twice.
 >
-> 🛡 **No hidden spoofing.** Nothing rewrites system properties behind your back.
+> 🍃 **Light and quiet.** The idle daemon does not wake up: changes come through inotify, with no polling and no timers. Extra threads leave on their own, the daemon starts no helper tools, and the binaries are noticeably smaller.
 >
-> 🪝 **Sturdier PLT hooks.** ZN modules hook the library they asked for, get an original that works from the first call, and leave nothing behind after the last unhook.
+> 🔎 **Transparent.** The WebUI shows whether every module loaded. The Action button prints the status and recent logs, and a crash report takes one tap.
+>
+> 🧾 **Honest.** A bad config never wipes your exclusion list, and system properties are never changed without your consent.
 >
 > 🤝 **Built for ASB.** AutoSystemBoost recognises KriZygisk exactly and reads its real state.
 
@@ -53,14 +55,18 @@ What sets it apart:
 | Area | What you get |
 |:---|:---|
 | 🧩 **Two module APIs** | Magisk Zygisk API v5 and Zygisk Next API v4 (inline hooks via Dobby, PLT hooks via YukiPLT, ByteHook or LSPlt, companions), plus HyperOS Runtime API v1. |
-| 🚫 **Per-app exclusion** | Chosen user apps load no Zygisk modules, with optional unmount like the DenyList. Shared-UID packages switch together, and system apps are never touched. |
-| 🍃 **Event-driven config** | inotify on the config directory, bursts merged into one reload, recovery when the directory is deleted or recreated or events overflow. When idle the daemon does not wake up at all. |
-| 🧾 **Transactional reloads** | Size-bounded, validated reads. The last-known-good list survives a broken or half-written file, and a generation guard keeps stale answers out of the flag cache. |
-| 🟢 **Status at a glance** | The module card shows `[🟢 KriZygisk · 🛰️ Monitor ✅ · 🧬 Zygote 64-bit ✅]`. In the WebUI you also see the watcher mode, reload counters and the last error code. |
-| 🧪 **Safe resetprop for OnePlus** | Opt-in, **off by default**. Four allowlisted properties only, a OnePlus device gate and a boot gate. Nothing is ever created or rewritten without need. |
-| 🪝 **PLT hooks for ZN modules** | Each loaded library is its own target, even two libraries inside one APK. A reload after `dlclose` is detected. `*original` is callable as soon as it is handed out. Packed `DT_ANDROID_REL(A)` imports are found. Host tests with ASan/UBSan back every fix. |
-| 🎨 **WebUI** | Dark AMOLED, light and **Liquid Glass** themes, drawn edge to edge, 44 px touch targets, no background refresh. |
-| 🤝 **ASB integration** | A documented read-only status interface that AutoSystemBoost reads for its device page and `asbdiag`. |
+| 🛟 **Crash protection** | A module that crashes Zygote or system_server is turned off until reboot, found by its library's build id; other modules keep working. On by default. |
+| 🔎 **Per-module status** | The WebUI shows Loaded, Failed to load, No entry point, Rejected or Off until reboot. One process reports; ordinary app launches make no extra request. |
+| 🚪 **KRILIKD exec gate** | On a KRILIKD kernel with `CONFIG_KRILIKD_EXEC_GATE`, Zygote is caught right after `execve()` and init is not traced. The kernel lets a held task go after 3 s; other kernels work as before. |
+| 🧷 **KernelSU + SUSFS** | The kernel unmounts; KriZygisk skips its duplicate Zygote unmount and namespace switch. |
+| 🚫 **Exclusion and DenyList** | Chosen user apps load no modules, with optional unmount. For the manager's DenyList: Ignore, No modules or With modules. |
+| 🍃 **Light when idle** | Config and crash reports are watched through inotify, no timers. Of 16 workers, 2 stay when idle and the rest start under load. The daemon starts no tools (`uname`, `chcon`, `chmod` replaced by system calls); on KernelSU one SUSFS version check remains. |
+| 🧾 **Transactional config** | The last-known-good list survives a broken or half-written file; a generation guard keeps stale answers out of the cache. |
+| 🪝 **Sturdy hooks** | ZN PLT hooks: each library is its own target, reload-aware, original valid at once. An inline hook is written while other threads are held outside the bytes being changed. |
+| 🧰 **Diagnostics** | Action button, a report in Downloads on tap (without the exclusion list), the console log of a previous boot that did not complete from pstore, optional logs to dmesg. |
+| 🧪 **Safe resetprop for OnePlus** | Opt-in, **off by default**. Four allowlisted properties, a device gate and a boot gate. |
+| 🎨 **WebUI** | Dark AMOLED, light and **Liquid Glass** themes, Russian, English, Chinese and Arabic, no background refresh. |
+| 🤝 **ASB integration** | A documented read-only status interface for AutoSystemBoost's device page and `asbdiag`. |
 | 🛡 **Fail-safe install** | One Zygisk at a time: the installer stops, and changes nothing, when another implementation is enabled. |
 | 📱 **Platforms** | KernelSU (including LKM late-load and emulated soft reboot), APatch, Magisk · `arm64-v8a`, `armeabi-v7a`, `x86_64`, `riscv64` · Android 7.1+ · HyperOS `hyos_spawner`. |
 
@@ -77,6 +83,10 @@ What sets it apart:
 | 🤝 AutoSystemBoost | **recognised exactly**, documented status interface |
 | 🪶 Launch logging | **debug-only** per-process logs; warnings and errors kept |
 | 🧷 KernelSU + SUSFS | **the kernel unmounts**; KriZygisk skips its duplicate Zygote unmount and namespace switch |
+| 🛟 A module crashes Zygote | **only that module is turned off**, until reboot |
+| 🚪 How Zygote is caught | **KRILIKD exec gate**, else tracing init |
+| 🧵 Daemon threads when idle | **2** of 16, no timers |
+| 🧰 After a crash | **Action button**, report on tap, previous boot's log |
 
 Sources and tests for every item are in [UPSTREAM.md](UPSTREAM.md).
 

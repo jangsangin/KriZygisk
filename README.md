@@ -45,7 +45,7 @@ What sets it apart:
 >
 > 🍃 **Light and quiet.** The idle daemon does not wake up: changes come through inotify, with no polling and no timers. Extra threads leave on their own, the daemon starts no helper tools, and the binaries are noticeably smaller.
 >
-> 🔎 **Transparent.** The WebUI shows whether every module loaded. The Action button prints the status and recent logs, and a crash report takes one tap.
+> 🔎 **Transparent.** The WebUI shows whether every module loaded. The Action button prints one result, a short status summary, the modules and a separate log tail, and a crash report takes one tap.
 >
 > 🧾 **Honest.** A bad config never wipes your exclusion list, and system properties are never changed without your consent.
 >
@@ -65,7 +65,7 @@ What sets it apart:
 | 🧾 **Transactional config** | The last-known-good list survives a broken or half-written file; a generation guard keeps stale answers out of the cache. |
 | 🪝 **Sturdy hooks** | ZN PLT hooks: each library is its own target, reload-aware, original valid at once. An inline hook is written while other threads are held outside the bytes being changed. |
 | 🧰 **Diagnostics** | Action button, a report in Downloads on tap (without the exclusion list), the console log of a previous boot that did not complete from pstore, optional logs to dmesg. |
-| 🧪 **Safe resetprop for OnePlus** | Opt-in, **off by default**. Four allowlisted properties, a device gate and a boot gate. |
+| 🧪 **Safe resetprop for OnePlus** | Automatic on a supported OnePlus, once per boot. Four allowlisted properties, a device gate and a boot gate; nothing on other devices. |
 | 🎨 **WebUI** | Dark AMOLED, light and **Liquid Glass** themes, Russian, English, Chinese and Arabic, no background refresh. |
 | 🤝 **ASB integration** | A documented read-only status interface for AutoSystemBoost's device page and `asbdiag`. |
 | 🛡 **Fail-safe install** | One Zygisk at a time: the installer stops, and changes nothing, when another implementation is enabled. |
@@ -77,7 +77,7 @@ What sets it apart:
 |:---|:---|
 | 📂 Exclusion changes | **inotify**, blocking `poll()`, no timer |
 | 🧾 Broken `config.prop` | **last-known-good kept**, generation-guarded cache |
-| 🏷 System properties | **nothing by default**; opt-in safe resetprop for OnePlus |
+| 🏷 System properties | four allowlisted debug/ADB properties on a supported OnePlus only; nothing else, nothing on other devices |
 | 🪝 ZN PLT hooks | **keyed by the loaded image**; reload-aware; original valid at once; LSPlt `a89012e` |
 | 🧹 After the last unhook | **pages restored**, checked by a lifecycle self-test |
 | 🛡 Install | **stops** if another Zygisk is enabled, changes nothing |
@@ -129,7 +129,7 @@ Sources and tests for every item are in [UPSTREAM.md](UPSTREAM.md).
 - **Settings.** Anonymous memory, custom linker, PLT hook engine and language. Settings are stored in `/data/system_de/nyazygisk/config.prop` and apply to apps started afterwards.
 - **App exclusion.** Search and filter. Apps that share a UID are grouped, and apps that need a restart are marked.
 - **config.prop watcher.** Mode (`inotify` / degraded), watch state, reloads and the last error.
-- **Safe resetprop for OnePlus.** A switch, a preview and a manual apply with confirmation.
+- **Safe resetprop for OnePlus.** No card any more: it runs by itself once per boot on a supported OnePlus; the Action button shows its last result.
 
 Status is read when the page opens and when you tap Reload; nothing refreshes in the background. The work directory keeps its inherited name: it is a storage and protocol namespace shared by the daemon, injector, monitor and WebUI.
 
@@ -165,7 +165,7 @@ APatch and Magisk always keep KriZygisk's own unmounting. The setting applies af
 - **Crash protection** (on by default, `crash_protection=0` turns it off). When Zygote or system_server crashes inside a module, the daemon reads the tombstone, finds the module by the ELF build id of its library and turns **only that module** off until the next reboot. Every other module keeps working, and the WebUI shows a banner. Strict on purpose: only Zygote and system_server, only the crashing frame (or the first frame past libc for an abort).
 - **Module results.** The WebUI marks each module *Loaded*, *Failed to load*, *No entry point*, *Rejected* or *Off until reboot*. Results come from the first process that loads modules after a start or a refresh, so ordinary app launches make no extra request.
 - **DenyList apps** (`denylist_mode`): *Ignore*, *No modules* (unmount, load nothing) or *With modules* (unmount, load modules; the default, as before).
-- **Action button and report.** The module's Action button prints the status, suspended modules and recent log lines. *Create report* in the WebUI saves an archive to Downloads only when you tap; it holds the status, the KriZygisk log and the previous boot's Zygote and system_server crashes, without the exclusion list. When a boot does not complete, the next one keeps that boot's console log from pstore (local, root only).
+- **Action button and report.** The module's Action button prints one result line, a summary with a marker per row (`+` ok, `!` warning, `x` error, `?` unknown, `-` not applicable), the `system_server` modules and, after a separator, the last log lines; the result repeats as the last line because KernelSU Next scrolls to the end. It exits 1 when something is broken. *Create report* in the WebUI saves an archive to Downloads only when you tap; it holds the status, the KriZygisk log and the previous boot's Zygote and system_server crashes, without the exclusion list. When a boot does not complete, the next one keeps that boot's console log from pstore (local, root only).
 - **Log to dmesg** (`dmesg_log=1`, off by default) copies key daemon events into the kernel log, so they survive a crash.
 
 ## 🚪 KRILIKD exec gate
@@ -174,7 +174,7 @@ On a KRILIKD kernel built with the opt-in **exec gate** (`CONFIG_KRILIKD_EXEC_GA
 
 - Used automatically when `/dev/krilikd_exec_gate` exists; `exec_gate=off` in config.prop keeps the old init tracing.
 - Fail-safe in the kernel: a held task continues after 3 s on its own, closing the device (monitor exit or crash) lets everything go, and more than 5 gated execs in a minute switch the gate off for the boot. The monitor then falls back to tracing init.
-- The Action button shows `Zygote caught by: exec_gate` or `ptrace_init`. Every other kernel keeps working as before.
+- The Action button shows `exec_gate` or `ptrace_init` in its *Zygote caught by* row. Every other kernel keeps working as before.
 
 ## 🪝 PLT hooks for ZN modules
 
@@ -195,7 +195,7 @@ ZN modules hook imports through `pltHook`. KriZygisk keeps YukiPLT as the defaul
 
 KriZygisk does **not** apply `spoof.prop`, a file that rewrote bootloader, verified-boot, vbmeta, warranty, OEM-unlock and build properties at boot. An old `spoof.prop` stays on disk but is not read.
 
-The only property writer is this optional profile, **off by default**:
+The only property writer is this fixed profile. It runs automatically, once per boot, on a supported OnePlus only (there is no switch any more):
 
 | Key | Value | Written only if |
 |:---|:---:|:---|
@@ -204,9 +204,9 @@ The only property writer is this optional profile, **off by default**:
 | `ro.adb.secure` | `1` | it exists and differs |
 | `ro.force.debuggable` | `0` | it exists and differs |
 
-- ✅ It runs once per boot after `sys.boot_completed=1`, or when you apply it by hand. **Preview** shows every key without writing.
+- ✅ It runs once per boot from the boot-completed stage (Magisk: after `resetprop -w sys.boot_completed`), never before the boot is complete, never in KriZygisk's Safe mode, and never again in the same boot - a later change by another component is left alone; the next boot checks again. No waiting loop and no background process.
 - ✅ At least two read-only system properties must agree that the device is a OnePlus; otherwise it writes nothing. Every model is marked *untested* until confirmed.
-- ✅ It never creates a property, never rewrites a correct one, and reads every write back.
+- ✅ It never creates a property, never rewrites a correct one, writes only when `resetprop` and `getprop` agree on the current value, and counts a write only when both read the target back.
 - ❌ It never touches `ro.boot.*`, vbmeta, verified-boot, warranty, OEM-unlock, build identity or `persist.*`.
 - ❌ It is **not** a way to hide root, Zygisk or an unlocked bootloader, or to pass attestation, banking or anti-cheat checks.
 

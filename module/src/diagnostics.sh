@@ -171,7 +171,7 @@ value() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -n1; }
 # KernelSU Next shows an Action's stdout as one monospace text that wraps long lines and scrolls
 # to the end after every line; stderr is not shown at all, and ANSI colours are not rendered.
 # So: plain text, short lines wrapped at word boundaries, a marker column that reads without
-# colour or emoji (+ ok, ! warning, x error, ? unknown), the summary first, the log tail after it
+# colour or emoji (+ ok, ! warning, x error, ? unknown, - not applicable), the summary first, the log tail after it
 # and the overall result once more as the last line. Every value comes from a check made now;
 # nothing is assumed. Exit status: 1 when something is broken, 0 otherwise.
 W=44
@@ -278,6 +278,26 @@ status() {
   esac; fi
   if [ -n "$sus" ]; then [ "$pm" = '+' ] && pm='!'; WARN=1; pv="$pv; $(L 'приостановлены до перезагрузки' 'suspended until reboot'): $sus"
     note "$(L 'Приостановленные модули роняли Zygote в этой загрузке; после перезагрузки они попробуют снова.' 'Suspended modules crashed Zygote in this boot; they try again after a reboot.')"; fi
+  # --- safe resetprop (OnePlus): the last boot pass, as its status file says ---------------------
+  srf="$WORK_DIR/safe-resetprop.status"; sst=$(value "$srf" state)
+  sa=$(value "$srf" applied); so=$(value "$srf" already_ok); sk=$(value "$srf" skipped_absent); se=$(value "$srf" errors)
+  scounts=''
+  # ":" separates count and word (mksh reads a bare "|" in a ${var%%pattern} as an alternative).
+  for pair in "${sa:-0}:$(L 'изменено' 'changed')" "${so:-0}:$(L 'в норме' 'ok')" "${sk:-0}:$(L 'нет' 'absent')" "${se:-0}:$(L 'ошибок' 'errors')"; do
+    n=${pair%%:*}; case "$n" in ''|0|*[!0-9]*) continue ;; esac
+    scounts="${scounts:+$scounts, }${pair#*:} $n"
+  done
+  [ -n "$scounts" ] || scounts=$(L 'ничего не проверено' 'nothing checked')
+  case "$sst" in
+    applied|already_ok) srm='+'; srv="$scounts" ;;
+    partial|error) srm='!'; WARN=1; srv="$scounts"
+      note "$(L 'Безопасный resetprop: часть свойств не удалось записать или прочитать обратно; остальное не тронуто.' 'Safe resetprop: some properties could not be written or read back; nothing else was touched.')" ;;
+    error_no_resetprop) srm='!'; WARN=1; srv=$(L 'resetprop не найден' 'resetprop not found') ;;
+    unsupported_device|unknown|conflicting) srm='-'; srv=$(L 'неприменимо: не OnePlus' 'n/a: not a OnePlus') ;;
+    safe_mode) srm='-'; srv=$(L 'пропущено: Safe mode' 'skipped: Safe mode') ;;
+    waiting_boot) srm='?'; UNK=1; srv=$(L 'загрузка ещё не завершена' 'boot not completed yet') ;;
+    *) srm='?'; UNK=1; srv=$(L 'нет данных' 'no data') ;;
+  esac
   # --- modules -----------------------------------------------------------------------------------
   msf="$WORK_DIR/modules.status"; mrows=''; mcount=0
   if [ -f "$msf" ]; then
@@ -307,6 +327,7 @@ status() {
   row "$cm" "$(L 'Перехват Zygote' 'Zygote caught by')" "$cv"
   row "$um" "$(L 'Размонтирование' 'Unmounting')" "$uv"
   row "$pm" "$(L 'Защита от сбоев' 'Crash protection')" "$pv"
+  row "$srm" "$(L 'Свойства OnePlus' 'OnePlus props')" "$srv"
   echo
   if [ -f "$msf" ]; then
     echo "$(L 'Модули' 'Modules') ${reporter:-system_server}: $mcount"

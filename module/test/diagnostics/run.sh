@@ -79,6 +79,7 @@ healthy() {
   printf "exec_gate\n" > "$T/work/monitor_mode"
   printf 'schema=1\nenabled=1\nboot_id=id-4\n' > "$T/work/crash_protection.status"
   printf 'schema=1\nreporter=system_server\nmodule=modA|loaded\nmodule=modB|loaded\n' > "$T/work/modules.status"
+  printf 'schema=1\nstate=already_ok\napplied=0\nalready_ok=4\nskipped_absent=0\nerrors=0\n' > "$T/work/safe-resetprop.status"
 }
 healthy; st
 ok "S1 healthy: version and one result in the first two lines" '[ "$(sed -n 1p <<<"$out")" = "KriZygisk v9.9-test" ] && [ "$(sed -n 2p <<<"$out")" = "Result: working" ] && [ "$rc" = 0 ]'
@@ -135,6 +136,18 @@ ok "L1 partial stdout and stderr: structure intact, stderr not mixed in" 'grep -
 printf '#!/bin/sh\ni=0; while [ $i -lt 4000 ]; do echo "I/zygiskd64( 1): line $i /data/adb/modules/x/zygisk/arm64-v8a.so {\\"k\\":\\"v\\"} https://example.invalid/a/b/c"; i=$((i+1)); done\n' > "$T/bin/logcat"; st
 ok "L2 a very long log: only its tail, under a marked header" 'grep -q "line 3999 " <<<"$out" && ! grep -q "line 3987 " <<<"$out" && grep -q "line 3988 " <<<"$out" && grep -q "^Technical log (tail" <<<"$out" && [ "$(cw "$out")" -le 44 ]'
 printf '#!/bin/sh\necho "11-30 10:00:00.000 I/zygiskd64( 1): Welcome to KriZygisk"\necho "11-30 10:00:00.000 I/other( 2): unrelated"\n' > "$T/bin/logcat"
+# Safe resetprop: the last boot pass from its status file.
+healthy; st
+ok "P1 resetprop all normal" 'grep -qx "+ OnePlus props    ok 4" <<<"$out" && grep -qx "Result: working" <<<"$out"'
+printf 'schema=1\nstate=partial\napplied=3\nalready_ok=0\nskipped_absent=0\nerrors=1\n' > "$T/work/safe-resetprop.status"; st
+ok "P2 resetprop partial is a warning with counts" 'grep -qx "! OnePlus props    changed 3, errors 1" <<<"$out" && grep -qx "Result: working, with warnings" <<<"$out" && [ "$rc" = 0 ]'
+printf 'schema=1\nstate=unsupported_device\napplied=0\n' > "$T/work/safe-resetprop.status"; st
+ok "P3 not a OnePlus: not applicable, not a warning" 'grep -qx "\- OnePlus props    n/a: not a OnePlus" <<<"$out" && grep -qx "Result: working" <<<"$out"'
+printf 'schema=1\nstate=safe_mode\n' > "$T/work/safe-resetprop.status"; st
+ok "P4 Safe mode skip" 'grep -qx "\- OnePlus props    skipped: Safe mode" <<<"$out"'
+rm -f "$T/work/safe-resetprop.status"; st
+ok "P5 no status yet: unknown" 'grep -qx "? OnePlus props    no data" <<<"$out" && grep -qx "Result: partly unknown" <<<"$out"'
+healthy
 # Russian labels on a Russian system; technical names unchanged; valid UTF-8 within the width.
 st; en="$out"; out=$(KZ_LANG=ru-RU run status) && rc=0 || rc=$?
 ok "R1 Russian labels, same facts" '[ "$(sed -n 2p <<<"$out")" = "Итог: работает" ] && grep -qx "+ Перехват Zygote  exec_gate" <<<"$out" && grep -qx "+ Размонтирование  ядро (SUSFS v1.5.9)" <<<"$out" && grep -qx "+ loaded     modA" <<<"$out"'

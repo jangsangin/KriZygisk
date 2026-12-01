@@ -13,13 +13,12 @@ const b64 = (s) => Buffer.from(s, 'utf8').toString('base64');
 const PROP = 'version=v2.7\nmonitor_status=running\nzygote_64_status=injected\ndaemon_64_status=running\nroot_implementation=KernelSU\ndevice_kernel=6.6.66-android15-8-gabcdef\ndevice_sdk=36\ndevice_abi=arm64-v8a\nmodules_list=[{"name":"lsposed","type":"zygisk","companion":true},{"name":"znmod","type":"next","target":"surfaceflinger"}]\n';
 const MODULES = '@@NZMOD@@ lsposed\nname=LSPosed\nversion=v1.10\nauthor=LSPosed Developers\ndescription=A Riru/Zygisk module\n@@NZMOD@@ znmod\nname=ZN Module\nversion=1\nauthor=someone\n';
 const WATCH_OK = 'schema=1\nwatcher_mode=inotify\nwatcher_watch_state=active\nreload_total=3\nreload_success=2\nreload_unchanged=1\nreload_error=0\ncoalesced_events_total=7\noverflow_total=0\nrewatch_total=0\nlast_result=applied\nlast_error=none\nlast_reload_monotonic_ms=123456\ngeneration=2\n';
-const SRP_OK = 'schema=1\nstate=already_ok\naction=boot\ndevice=oneplus\ncompat=untested\napplied=0\nalready_ok=3\nskipped_absent=1\nwould_set=0\nerrors=0\nlegacy_spoof_prop=present_not_applied\nkey.ro.debuggable=already_ok\nkey.ro.secure=already_ok\nkey.ro.adb.secure=already_ok\nkey.ro.force.debuggable=skipped_absent\n';
 const MEM = 'zygisk-ptrace64 1180\nzygiskd64 1720\nzygiskd64-lsposed 650\nnot-ours 99999\nzygiskd64 x\n';
 const APPS = 'package:com.example.app\npackage:org.very.long.package.name.that.keeps.going.and.going.forever.app\npackage:com.shared.one\n---UIDS---\ncom.example.app 10123\norg.very.long.package.name.that.keeps.going.and.going.forever.app 10124\ncom.shared.one 10200\ncom.shared.two 10200\nandroid 1000\n';
 
 function statusOut(o) {
-  o = Object.assign({ prop: PROP, root: 'root=KernelSU\nversion_text=ksud 1.0.0\n', rom: 'ro.build.version.oplusrom.display=ColorOS 16.0\n', config: 'exclude_apps=com.example.app\n', modules: MODULES, watch: WATCH_OK, srp: SRP_OK, asb: '', kh: '', cp: '', ms: '', bg: '', mm: '', mem: MEM }, o || {});
-  return ['PROP', 'ROOT', 'ROM', 'ASB', 'CONFIG', 'MODULES', 'WATCH', 'SRP', 'KH', 'CP', 'MS', 'BG', 'MM', 'MEM'].map((k) => `---${k}---\n${o[k.toLowerCase()] ? b64(o[k.toLowerCase()]) : ''}`).join('\n') + '\n';
+  o = Object.assign({ prop: PROP, root: 'root=KernelSU\nversion_text=ksud 1.0.0\n', rom: 'ro.build.version.oplusrom.display=ColorOS 16.0\n', config: 'exclude_apps=com.example.app\n', modules: MODULES, watch: WATCH_OK, asb: '', kh: '', cp: '', ms: '', bg: '', mm: '', mem: MEM }, o || {});
+  return ['PROP', 'ROOT', 'ROM', 'ASB', 'CONFIG', 'MODULES', 'WATCH', 'KH', 'CP', 'MS', 'BG', 'MM', 'MEM'].map((k) => `---${k}---\n${o[k.toLowerCase()] ? b64(o[k.toLowerCase()]) : ''}`).join('\n') + '\n';
 }
 
 async function open(browser, opt) {
@@ -69,13 +68,10 @@ async function open(browser, opt) {
     ok(!r.ph.length, 'placeholders differ between languages: ' + r.ph);
     ok([...html.matchAll(/data-lang="([a-zA-Z-]+)"/g)].map((m) => m[1]).join() === 'ru,en,zh,ar', 'language selector RU, EN, 中文, العربية');
     const used = new Set([...html.matchAll(/data-i18n(?:-placeholder|-aria)?="([a-z_]+)"/g)].map((m) => m[1]).concat([...src.matchAll(/\bt\("([a-z_]+)"/g)].map((m) => m[1])));
-    ['wm_', 'ws_', 'wr_', 'we_', 'srp_st_', 'srp_k_', 'status_'].forEach(() => {});
     const missing = [...used].filter((k) => !r.ru.includes(k));
     ok(!missing.length, 'keys used but not in ru: ' + missing);
     const dyn = { wm_: ['inotify', 'degraded', 'error', 'starting', 'stopped', 'missing'], ws_: ['active', 'ancestor', 'lost'], wr_: ['initial', 'applied', 'unchanged', 'error', 'none'],
-      we_: ['io', 'permission', 'too_large', 'not_utf8', 'nul', 'malformed', 'bad_package', 'bad_value', 'packages_list', 'inotify_init', 'watch_add', 'poll', 'read'],
-      srp_st_: ['off', 'unsupported_device', 'unknown', 'conflicting', 'waiting_boot', 'dry_run', 'already_ok', 'applied', 'partial', 'error', 'error_no_resetprop', 'busy', 'none'],
-      srp_k_: ['already_ok', 'skipped_absent', 'would_set', 'applied', 'error_read_mismatch', 'error_write'] };
+      we_: ['io', 'permission', 'too_large', 'not_utf8', 'nul', 'malformed', 'bad_package', 'bad_value', 'packages_list', 'inotify_init', 'watch_add', 'poll', 'read'] };
     const dmiss = Object.keys(dyn).flatMap((pre) => dyn[pre].map((c) => pre + c)).filter((k) => !r.ru.includes(k));
     ok(!dmiss.length, 'dynamic status keys missing in ru: ' + dmiss);
     ok(!/setInterval\s*\(/.test(src), 'setInterval in script.js');
@@ -297,47 +293,20 @@ async function open(browser, opt) {
     await c.ctx.close();
   }
 
-  // ---- watcher and safe resetprop rendering, hostile values, actions
+  // ---- watcher rendering, hostile values
   {
-    const hostile = 'state=applied\napplied=<img src=x onerror=alert(1)>\nalready_ok=1\nskipped_absent=0\nerrors=0\nkey.ro.debuggable=applied:0\nkey.ro.secure=<b>x</b>\nkey.ro.build.type=applied:user\nkey.persist.x=applied:1\nlegacy_spoof_prop=absent\n';
-    const { p, ctx } = await open(browser, { status: { srp: hostile, watch: 'watcher_mode=<script>x</script>\nlast_result=error\nlast_error=malformed\nreload_total=9\n' }, wait: 500 });
-    const r = await p.evaluate(() => ({ state: document.getElementById('v-srp-state').textContent, counts: document.getElementById('v-srp-counts').textContent,
-      keys: [...document.querySelectorAll('#srp-keys li')].map((l) => l.textContent), imgs: document.querySelectorAll('#srp-keys img, .card img').length,
+    const { p, ctx } = await open(browser, { status: { watch: 'watcher_mode=<script>x</script>\nlast_result=error\nlast_error=malformed\nreload_total=9\n' }, wait: 500 });
+    const r = await p.evaluate(() => ({ imgs: document.querySelectorAll('.card img').length,
       mode: document.getElementById('v-watch-mode').textContent, last: document.getElementById('v-watch-last').textContent }));
-    ok(r.imgs === 0 && !/[<>]/.test(r.counts + r.keys.join('') + r.mode), 'hostile status values inert ' + JSON.stringify(r));
-    ok(r.keys.length === 1 && /ro\.debuggable/.test(r.keys[0]) && !r.keys.join('').includes('ro.build') && !r.keys.join('').includes('persist'), 'only allowlisted keys shown ' + JSON.stringify(r.keys));
+    ok(r.imgs === 0 && !/[<>]/.test(r.mode), 'hostile status values inert ' + JSON.stringify(r));
     ok(/Отклонено/.test(r.last) && /повреждённая строка/.test(r.last), 'watcher error shown with the kept list ' + r.last);
     await ctx.close();
   }
-  for (const [name, srp, wantState, notState] of [
-    ['all already ok', SRP_OK, 'Всё уже в норме: ничего не изменено', 'Применено'],
-    ['applied', SRP_OK.replace('state=already_ok', 'state=applied').replace('applied=0', 'applied=2'), 'Применено', 'Всё уже в норме'],
-    ['partial', SRP_OK.replace('state=already_ok', 'state=partial'), 'Применено частично: есть ошибки', 'Применено\u0000'],
-    ['unsupported', 'state=unsupported_device\napplied=0\nalready_ok=0\nskipped_absent=0\nerrors=0\n', 'Устройство не OnePlus: ничего не меняется', 'Применено'],
-    ['none', '', 'Ещё не запускалось', 'Применено']]) {
-    const { p, ctx } = await open(browser, { status: { srp }, wait: 400 });
-    const s = await p.evaluate(() => document.getElementById('v-srp-state').textContent);
-    ok(s === wantState && s !== notState, `srp state ${name}: ${s}`);
-    await ctx.close();
-  }
+  // ---- v2.8: the safe resetprop card is gone; the pass runs by itself at boot (no UI, no API)
   {
+    ok(!/srp|safe-resetprop|safe_resetprop|SRP_/.test(html + src), 'no resetprop card, handler, endpoint, constant or string left in the WebUI');
+    ok(!/\.key-list|\.confirm\b/.test(css), 'no CSS left for the removed card');
     const { p, ctx } = await open(browser, { wait: 400 });
-    let r = await p.evaluate(() => ({ off: document.getElementById('safe-resetprop').checked, disabled: document.getElementById('btn-srp-apply').disabled }));
-    ok(!r.off && r.disabled, 'switch OFF by default and manual apply disabled ' + JSON.stringify(r));
-    await p.click('#btn-srp-dry'); await p.waitForTimeout(200);
-    let cmds = await p.evaluate(() => window.__cmds.filter((c) => /safe-resetprop\.sh/.test(c)));
-    ok(cmds.length === 1 && cmds[0] === 'sh /data/adb/modules/zygisksu/safe-resetprop.sh dry-run', 'dry-run command ' + cmds);
-    await p.click('label[for="safe-resetprop"]'); await p.waitForTimeout(200);
-    cmds = await p.evaluate(() => window.__cmds.filter((c) => /safe_resetprop=1/.test(c)));
-    ok(cmds.length === 1 && /config\.prop\.tmp/.test(cmds[0]) && /mv \/data\/system_de\/nyazygisk\/config\.prop\.tmp/.test(cmds[0]), 'switch writes safe_resetprop=1 atomically');
-    await p.click('#btn-srp-apply'); await p.waitForTimeout(100);
-    r = await p.evaluate(() => ({ shown: !document.getElementById('srp-confirm').hidden, ran: window.__cmds.some((c) => /apply --confirm/.test(c)) }));
-    ok(r.shown && !r.ran, 'apply asks first, runs nothing yet ' + JSON.stringify(r));
-    await p.click('#btn-srp-cancel'); await p.waitForTimeout(100);
-    ok(await p.evaluate(() => document.getElementById('srp-confirm').hidden && !window.__cmds.some((c) => /apply --confirm/.test(c))), 'cancel runs nothing');
-    await p.click('#btn-srp-apply'); await p.click('#btn-srp-confirm'); await p.waitForTimeout(200);
-    cmds = await p.evaluate(() => window.__cmds.filter((c) => /apply --confirm/.test(c)));
-    ok(cmds.length === 1 && cmds[0] === 'sh /data/adb/modules/zygisksu/safe-resetprop.sh apply --confirm', 'confirmed apply runs once ' + cmds);
     // no background work: no timer after the page settled
     const t0 = await p.evaluate(() => window.__timers); const n0 = await p.evaluate(() => window.__cmds.length);
     await p.waitForTimeout(3000);
@@ -438,7 +407,7 @@ async function open(browser, opt) {
     ok(await a.p.evaluate(() => document.getElementById('v-watch-mode').textContent.length > 0 && document.getElementById('btn-reload').disabled), 'loading state');
     await a.ctx.close();
     const b = await open(browser, { noBridge: true, wait: 300 });
-    ok(await b.p.evaluate(() => /Не найден поддерживаемый мост/.test(document.getElementById('toast').textContent) && document.getElementById('v-srp-state').textContent === 'Ещё не запускалось'), 'no bridge: error toast and neutral states');
+    ok(await b.p.evaluate(() => /Не найден поддерживаемый мост/.test(document.getElementById('toast').textContent)), 'no bridge: error toast and neutral states');
     await b.ctx.close();
     const c = await open(browser, { apps: '---UIDS---\n', status: { modules: '', prop: PROP.replace(/modules_list=.*\n/, ''), watch: '' }, wait: 400 });
     const e = await c.p.evaluate(() => { setTab('apps'); return { apps: document.getElementById('app-list').textContent.trim(), mods: document.getElementById('module-list').textContent.trim(), watch: document.getElementById('v-watch-mode').textContent }; });
@@ -454,7 +423,11 @@ async function open(browser, opt) {
     r = await p.evaluate(() => ({ s: shortVersion('v2.6-kri.1 (433-c58f29e-release)'), d: shortVersion('v2.7-debug'), e: shortVersion('') }));
     ok(r.s === 'v2.6-kri.1' && r.d === 'v2.7-debug' && r.e === '', 'older long versions are shortened: ' + JSON.stringify(r));
     r = await p.evaluate(() => [...document.querySelectorAll('#view-overview > section')].map((x) => x.id || x.getAttribute('aria-labelledby')));
-    ok(r.join() === 'hero,h-settings,folds,h-srp,h-diag', 'overview order: status, settings, device/modules row, resetprop, diagnostics: ' + r);
+    ok(r.join() === 'hero,h-settings,folds,h-diag', 'overview order: status, settings, device/modules row, diagnostics: ' + r);
+    // No gap where the card was: the folds row and the diagnostics card sit one card gap apart.
+    const gap = await p.evaluate(() => { const f = document.getElementById('folds').getBoundingClientRect(), d = document.querySelector('[aria-labelledby="h-diag"]').getBoundingClientRect(),
+      s = document.querySelector('[aria-labelledby="h-settings"]').getBoundingClientRect(); return { fd: Math.round(d.top - f.bottom), sf: Math.round(f.top - s.bottom) }; });
+    ok(gap.fd >= 0 && gap.fd <= gap.sf + 1, 'no empty space where the resetprop card was: ' + JSON.stringify(gap));
     r = await p.evaluate(() => { const a = document.getElementById('btn-fold-env').getBoundingClientRect(), b = document.getElementById('btn-fold-modules').getBoundingClientRect(), st = document.querySelector('[aria-labelledby="h-settings"]').getBoundingClientRect();
       return { row: Math.abs(a.top - b.top) < 1 && a.right <= b.left + 0.5, under: a.top > st.bottom, env: document.getElementById('panel-env').hidden, mods: document.getElementById('panel-modules').hidden,
         ms: document.getElementById('v-modules-sub').textContent, es: document.getElementById('v-env-sub').textContent, n: document.getElementById('v-modules-count').textContent }; });
@@ -477,8 +450,8 @@ async function open(browser, opt) {
     ok(await p.evaluate(() => document.getElementById('lang-select').hidden), 'a tap elsewhere closes the language menu');
     ok(await p.evaluate(() => !document.querySelector('[aria-labelledby="h-settings"] #lang-select')), 'no language row in the settings any more');
     ok(await p.evaluate(() => document.querySelector('[data-tab="apps"] .tab-label').textContent.trim().startsWith('Apps · ')), 'nav bar says Apps');
-    r = await p.evaluate(() => ({ srp: document.getElementById('v-srp-state').closest('summary') !== null, watch: document.getElementById('v-watch-state').closest('summary') !== null, open: document.querySelectorAll('details.more[open]').length }));
-    ok(r.srp && r.watch && r.open === 0, 'key values stay in the folded summaries: ' + JSON.stringify(r));
+    r = await p.evaluate(() => ({ watch: document.getElementById('v-watch-state').closest('summary') !== null, open: document.querySelectorAll('details.more[open]').length }));
+    ok(r.watch && r.open === 0, 'key values stay in the folded summaries: ' + JSON.stringify(r));
     await ctx.close();
     const g = await open(browser, { storage: { 'krizygisk.lang': 'en' }, status: { mm: 'exec_gate\n', prop: PROP.replace('monitor_status=running', 'monitor_status=tracing') } });
     ok(await g.p.evaluate(() => document.getElementById('v-monitor').textContent === 'Exec gate' && document.getElementById('v-monitor').classList.contains('value-good')), 'exec gate shown instead of tracing');

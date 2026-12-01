@@ -5,15 +5,12 @@ const CONFIG_PATH = "/data/system_de/nyazygisk/config.prop";
 const CONFIG_DIR = "/data/system_de/nyazygisk";
 const PACKAGES_LIST_PATH = "/data/system/packages.list";
 const WATCH_STATUS_PATH = `${CONFIG_DIR}/watcher.status`;
-const SRP_STATUS_PATH = `${CONFIG_DIR}/safe-resetprop.status`;
 // Written by zygiskd at start: who unmounts module traces for apps (kernel with SUSFS, or KriZygisk).
 const KH_STATUS_PATH = `${CONFIG_DIR}/kernel_hiding.status`;
 // The module directory follows the family id (zygisksu), which KriZygisk keeps.
 const MODULE_DIR = "/data/adb/modules/zygisksu";
 // AutoSystemBoost, read only: its module.prop version and the presence of its own marker files.
 const ASB_MODULE_DIR = "/data/adb/modules/AutoSystemBoost";
-const SRP_KEYS = ["ro.debuggable", "ro.secure", "ro.adb.secure", "ro.force.debuggable"];
-const SRP_STATES = new Set(["off", "unsupported_device", "unknown", "conflicting", "waiting_boot", "dry_run", "already_ok", "applied", "partial", "error", "error_no_resetprop", "busy"]);
 const MODULE_MARKER = "@@NZMOD@@ ";
 const LANG_STORAGE_KEY = "krizygisk.lang";
 const THEME_STORAGE_KEY = "krizygisk.theme";
@@ -135,41 +132,6 @@ const I18N = {
     shared_uid: "Использует общий UID ещё с {n} пакетами; они переключаются вместе",
     shared_uid_system: "Использует общий UID с системным пакетом, исключить нельзя",
     companion: "Компаньон",
-    cancel: "Отмена",
-    srp_title: "Безопасный resetprop для OnePlus",
-    srp_switch: "Применять после каждой загрузки",
-    srp_hint: "Применяются только разрешённые безопасные свойства и только на поддерживаемом OnePlus. По умолчанию выключено.",
-    srp_state: "Состояние",
-    srp_counts: "Итог",
-    srp_counts_fmt: "Изменено {a} · уже в норме {o} · нет свойства {m} · ошибок {e}",
-    srp_counts_dry: "Будет изменено {w} · уже в норме {o} · нет свойства {m} · ошибок {e}",
-    srp_dry: "Предпросмотр",
-    srp_apply: "Применить сейчас",
-    srp_apply_confirm: "Применить",
-    srp_confirm: "Будут изменены только разрешённые свойства и только на поддерживаемом OnePlus. Продолжить?",
-    srp_need_switch: "Сначала включите переключатель",
-    srp_legacy: "Найден старый spoof.prop: он сохранён, но KriZygisk его не применяет.",
-    srp_done: "Готово",
-    srp_failed: "Не удалось выполнить действие",
-    srp_st_off: "Выключено",
-    srp_st_unsupported_device: "Устройство не OnePlus: ничего не меняется",
-    srp_st_unknown: "Не удалось определить устройство: ничего не меняется",
-    srp_st_conflicting: "Признаки устройства противоречат друг другу: ничего не меняется",
-    srp_st_waiting_boot: "Система ещё не загрузилась: ничего не изменено",
-    srp_st_dry_run: "Предпросмотр: ничего не записано",
-    srp_st_already_ok: "Всё уже в норме: ничего не изменено",
-    srp_st_applied: "Применено",
-    srp_st_partial: "Применено частично: есть ошибки",
-    srp_st_error: "Ошибка: ничего не изменено",
-    srp_st_error_no_resetprop: "resetprop не найден: ничего не изменено",
-    srp_st_busy: "Уже выполняется",
-    srp_st_none: "Ещё не запускалось",
-    srp_k_already_ok: "уже в норме",
-    srp_k_skipped_absent: "свойства нет: не создаётся",
-    srp_k_would_set: "будет установлено {v}",
-    srp_k_applied: "установлено {v}",
-    srp_k_error_read_mismatch: "чтение расходится: не изменено",
-    srp_k_error_write: "запись не подтвердилась",
     watch_title: "Наблюдение за config.prop",
     watch_mode: "Режим",
     watch_state: "Наблюдение",
@@ -317,41 +279,6 @@ const I18N = {
     shared_uid: "Shares a UID with {n} other package(s); they switch together",
     shared_uid_system: "Shares a UID with a system package and cannot be excluded",
     companion: "Companion",
-    cancel: "Cancel",
-    srp_title: "Safe resetprop for OnePlus",
-    srp_switch: "Apply after every boot",
-    srp_hint: "Only the allowed safe properties, and only on a supported OnePlus. Off by default.",
-    srp_state: "State",
-    srp_counts: "Result",
-    srp_counts_fmt: "Changed {a} · already fine {o} · missing {m} · errors {e}",
-    srp_counts_dry: "Would change {w} · already fine {o} · missing {m} · errors {e}",
-    srp_dry: "Preview",
-    srp_apply: "Apply now",
-    srp_apply_confirm: "Apply",
-    srp_confirm: "Only the allowed properties will be changed, and only on a supported OnePlus. Continue?",
-    srp_need_switch: "Turn the switch on first",
-    srp_legacy: "An earlier spoof.prop was found: it is kept, but KriZygisk does not apply it.",
-    srp_done: "Done",
-    srp_failed: "The action could not run",
-    srp_st_off: "Off",
-    srp_st_unsupported_device: "Not a OnePlus: nothing is changed",
-    srp_st_unknown: "The device could not be identified: nothing is changed",
-    srp_st_conflicting: "Device signals disagree: nothing is changed",
-    srp_st_waiting_boot: "The system has not finished booting: nothing was changed",
-    srp_st_dry_run: "Preview: nothing was written",
-    srp_st_already_ok: "Everything is already fine: nothing was changed",
-    srp_st_applied: "Applied",
-    srp_st_partial: "Partly applied: some keys failed",
-    srp_st_error: "Error: nothing was changed",
-    srp_st_error_no_resetprop: "resetprop not found: nothing was changed",
-    srp_st_busy: "Already running",
-    srp_st_none: "Has not run yet",
-    srp_k_already_ok: "already fine",
-    srp_k_skipped_absent: "property missing: not created",
-    srp_k_would_set: "would be set to {v}",
-    srp_k_applied: "set to {v}",
-    srp_k_error_read_mismatch: "readers disagree: not changed",
-    srp_k_error_write: "write not confirmed",
     watch_title: "config.prop watcher",
     watch_mode: "Mode",
     watch_state: "Watch",
@@ -499,41 +426,6 @@ const I18N = {
     shared_uid: "يتشارك UID مع {n} حزمة أخرى؛ تُبدَّل معًا",
     shared_uid_system: "يتشارك UID مع حزمة نظام ولا يمكن استثناؤه",
     companion: "رفيق",
-    cancel: "إلغاء",
-    srp_title: "resetprop آمن لأجهزة OnePlus",
-    srp_switch: "التطبيق بعد كل إقلاع",
-    srp_hint: "الخصائص الآمنة المسموح بها فقط، وعلى أجهزة OnePlus المدعومة فقط. معطّل افتراضيًا.",
-    srp_state: "الحالة",
-    srp_counts: "النتيجة",
-    srp_counts_fmt: "تغيّر {a} · سليم مسبقًا {o} · مفقود {m} · أخطاء {e}",
-    srp_counts_dry: "سيتغيّر {w} · سليم مسبقًا {o} · مفقود {m} · أخطاء {e}",
-    srp_dry: "معاينة",
-    srp_apply: "تطبيق الآن",
-    srp_apply_confirm: "تطبيق",
-    srp_confirm: "ستتغيّر الخصائص المسموح بها فقط، وعلى جهاز OnePlus مدعوم فقط. هل تريد المتابعة؟",
-    srp_need_switch: "فعّل المفتاح أولًا",
-    srp_legacy: "عُثر على spoof.prop سابق: يُحتفظ به، لكن KriZygisk لا يطبّقه.",
-    srp_done: "تم",
-    srp_failed: "تعذّر تنفيذ الإجراء",
-    srp_st_off: "معطّل",
-    srp_st_unsupported_device: "ليس جهاز OnePlus: لن يتغيّر شيء",
-    srp_st_unknown: "تعذّر التعرّف على الجهاز: لن يتغيّر شيء",
-    srp_st_conflicting: "مؤشرات الجهاز متعارضة: لن يتغيّر شيء",
-    srp_st_waiting_boot: "لم يكتمل إقلاع النظام: لم يتغيّر شيء",
-    srp_st_dry_run: "معاينة: لم يُكتب شيء",
-    srp_st_already_ok: "كل شيء سليم مسبقًا: لم يتغيّر شيء",
-    srp_st_applied: "تم التطبيق",
-    srp_st_partial: "طُبّق جزئيًا: فشلت بعض المفاتيح",
-    srp_st_error: "خطأ: لم يتغيّر شيء",
-    srp_st_error_no_resetprop: "لم يُعثر على resetprop: لم يتغيّر شيء",
-    srp_st_busy: "قيد التشغيل بالفعل",
-    srp_st_none: "لم يعمل بعد",
-    srp_k_already_ok: "سليم مسبقًا",
-    srp_k_skipped_absent: "الخاصية مفقودة: لم تُنشأ",
-    srp_k_would_set: "ستُضبط على {v}",
-    srp_k_applied: "ضُبطت على {v}",
-    srp_k_error_read_mismatch: "القراءات متعارضة: لم تتغيّر",
-    srp_k_error_write: "لم تُؤكَّد الكتابة",
     watch_title: "مراقبة config.prop",
     watch_mode: "الوضع",
     watch_state: "المراقبة",
@@ -681,41 +573,6 @@ const I18N = {
     shared_uid: "与另外 {n} 个包共用 UID，会一起切换",
     shared_uid_system: "与系统包共用 UID，无法排除",
     companion: "伴随进程",
-    cancel: "取消",
-    srp_title: "OnePlus 安全 resetprop",
-    srp_switch: "每次开机后应用",
-    srp_hint: "仅应用允许的安全属性，且仅限受支持的 OnePlus。默认关闭。",
-    srp_state: "状态",
-    srp_counts: "结果",
-    srp_counts_fmt: "已更改 {a} · 已正确 {o} · 不存在 {m} · 错误 {e}",
-    srp_counts_dry: "将更改 {w} · 已正确 {o} · 不存在 {m} · 错误 {e}",
-    srp_dry: "预览",
-    srp_apply: "立即应用",
-    srp_apply_confirm: "应用",
-    srp_confirm: "只会更改允许的属性，且仅限受支持的 OnePlus。要继续吗？",
-    srp_need_switch: "请先打开开关",
-    srp_legacy: "找到旧的 spoof.prop：已保留，但 KriZygisk 不会应用。",
-    srp_done: "完成",
-    srp_failed: "无法执行此操作",
-    srp_st_off: "已关闭",
-    srp_st_unsupported_device: "不是 OnePlus：不做任何更改",
-    srp_st_unknown: "无法识别设备：不做任何更改",
-    srp_st_conflicting: "设备信号相互矛盾：不做任何更改",
-    srp_st_waiting_boot: "系统尚未启动完成：未做任何更改",
-    srp_st_dry_run: "预览：未写入任何内容",
-    srp_st_already_ok: "全部已正确：未做任何更改",
-    srp_st_applied: "已应用",
-    srp_st_partial: "部分应用：部分属性失败",
-    srp_st_error: "错误：未做任何更改",
-    srp_st_error_no_resetprop: "找不到 resetprop：未做任何更改",
-    srp_st_busy: "正在执行",
-    srp_st_none: "尚未执行",
-    srp_k_already_ok: "已正确",
-    srp_k_skipped_absent: "属性不存在：不会创建",
-    srp_k_would_set: "将设为 {v}",
-    srp_k_applied: "已设为 {v}",
-    srp_k_error_read_mismatch: "读取结果不一致：未更改",
-    srp_k_error_write: "写入未确认",
     watch_title: "config.prop 监视",
     watch_mode: "模式",
     watch_state: "监视",
@@ -921,25 +778,6 @@ document.addEventListener("DOMContentLoaded", () => {
   $("btn-safe-retry").addEventListener("click", clearSafeMode);
   $("exclude-unmount").addEventListener("change", (event) => {
     saveToggle(event.target, "exclude_unmount");
-  });
-  $("safe-resetprop").addEventListener("change", async (event) => {
-    await saveToggle(event.target, "safe_resetprop");
-    renderSrp(snapshot ? snapshot.srp : {});
-  });
-  $("btn-srp-dry").addEventListener("click", () => {
-    runSrp("dry-run");
-  });
-  $("btn-srp-apply").addEventListener("click", () => {
-    $("srp-confirm").hidden = false;
-    $("btn-srp-cancel").focus();
-  });
-  $("btn-srp-cancel").addEventListener("click", () => {
-    $("srp-confirm").hidden = true;
-    $("btn-srp-apply").focus();
-  });
-  $("btn-srp-confirm").addEventListener("click", () => {
-    $("srp-confirm").hidden = true;
-    runSrp("apply --confirm");
   });
   $("app-search").addEventListener("input", () => {
     renderApps();
@@ -1433,7 +1271,6 @@ function parseSectionOutput(stdout) {
     config: decodeBase64Utf8(sections.CONFIG || ""),
     modules: decodeBase64Utf8(sections.MODULES || ""),
     watch: decodeBase64Utf8(sections.WATCH || ""),
-    srp: decodeBase64Utf8(sections.SRP || ""),
     hiding: decodeBase64Utf8(sections.KH || ""),
     crash: decodeBase64Utf8(sections.CP || ""),
     moduleStatus: decodeBase64Utf8(sections.MS || ""),
@@ -1516,8 +1353,6 @@ function unifiedStatusCommand() {
     '  } | base64',
     '  echo "---WATCH---"',
     `  base64 < ${WATCH_STATUS_PATH} 2>/dev/null`,
-    '  echo "---SRP---"',
-    `  base64 < ${SRP_STATUS_PATH} 2>/dev/null`,
     '  echo "---KH---"',
     `  base64 < ${KH_STATUS_PATH} 2>/dev/null`,
     '  echo "---CP---"',
@@ -1600,7 +1435,6 @@ async function refresh(showSuccessToast) {
       asb: parseProp(sections.asb),
       modules: mergeModules(parseModuleScan(sections.modules), parseDaemonModules(data)),
       watch: parseProp(sections.watch),
-      srp: parseProp(sections.srp),
       hiding: parseProp(sections.hiding),
       crash: sections.crash,
       moduleStatus: parseModuleStatus(sections.moduleStatus, sections.crash),
@@ -1621,7 +1455,6 @@ async function refresh(showSuccessToast) {
       currentDenylistMode = ["0", "1", "2"].includes(config.denylist_mode) ? config.denylist_mode : "2";
       updateDenylistButtons();
       $("exclude-unmount").checked = config.exclude_unmount !== "0";
-      $("safe-resetprop").checked = config.safe_resetprop === "1";
       currentPltEngine = ["yukiplt", "bytehook", "lsplt"].includes(config.plt_engine)
         ? config.plt_engine
         : "yukiplt";
@@ -1691,7 +1524,6 @@ function renderOverview() {
 
   renderModules(modules);
   renderWatch(snapshot.watch);
-  renderSrp(snapshot.srp);
   renderHiding(snapshot.hiding);
   renderMemory(snapshot.mem);
 }
@@ -1775,7 +1607,6 @@ function renderFailure() {
   $("l-daemon").textContent = t("daemon");
   renderModules([]);
   renderWatch({});
-  renderSrp({});
   renderHiding({});
   renderMemory(null);
   renderSafeMode({});
@@ -1802,7 +1633,7 @@ function renderHiding(h) {
 }
 
 // ---------------------------------------------------------------------------
-// Watcher and safe resetprop status (read only on open and on manual refresh)
+// Watcher status (read only on open and on manual refresh)
 
 // A counter from a status file: digits only, anything else shows as "-".
 function count(value) {
@@ -1829,57 +1660,6 @@ function renderWatch(w) {
   $("v-watch-events").textContent = mode ? t("watch_events_fmt", {
     c: count(w.coalesced_events_total), o: count(w.overflow_total), r: count(w.rewatch_total),
   }) : "-";
-}
-
-function renderSrp(st) {
-  const state = SRP_STATES.has(code(st.state)) ? code(st.state) : "none";
-  $("v-srp-state").textContent = t(`srp_st_${state}`);
-  $("v-srp-state").dataset.tone = { applied: "good", already_ok: "good", partial: "warn", error: "bad", error_no_resetprop: "bad" }[state] || "";
-  const counts = { a: count(st.applied), o: count(st.already_ok), m: count(st.skipped_absent), e: count(st.errors), w: count(st.would_set) };
-  $("v-srp-counts").textContent = state === "none" ? "-" : t(state === "dry_run" ? "srp_counts_dry" : "srp_counts_fmt", counts);
-  // Only the four allowlisted keys are ever shown, each with a fixed result code.
-  const list = $("srp-keys");
-  list.textContent = "";
-  SRP_KEYS.forEach((key) => {
-    const raw = String(st[`key.${key}`] || "");
-    const [res, val] = raw.split(":");
-    const r = code(res);
-    if (!r || !I18N.ru[`srp_k_${r}`]) {
-      return;
-    }
-    const v = /^[01]$/.test(val || "") ? val : "";
-    const li = document.createElement("li");
-    const k = document.createElement("span");
-    k.className = "mono";
-    k.textContent = key;
-    const d = document.createElement("span");
-    d.textContent = t(`srp_k_${r}`, { v });
-    li.append(k, d);
-    list.append(li);
-  });
-  $("v-srp-legacy").hidden = code(st.legacy_spoof_prop) !== "present_not_applied";
-  $("v-srp-legacy").textContent = t("srp_legacy");
-  const on = $("safe-resetprop").checked;
-  $("btn-srp-apply").disabled = !on;
-  $("btn-srp-apply").title = on ? "" : t("srp_need_switch");
-}
-
-async function runSrp(action) {
-  const exec = getExec();
-  if (!exec || !["dry-run", "apply --confirm"].includes(action)) {
-    showToast("bridge_missing", true);
-    return;
-  }
-  $("btn-srp-dry").disabled = true;
-  $("btn-srp-apply").disabled = true;
-  try {
-    await configWrite;
-    const result = await exec(`sh ${MODULE_DIR}/safe-resetprop.sh ${action}`);
-    showToast(result && result.code === 0 ? "srp_done" : "srp_failed", !(result && result.code === 0));
-  } finally {
-    $("btn-srp-dry").disabled = false;
-    await refresh(false);
-  }
 }
 
 // ---------------------------------------------------------------------------

@@ -143,7 +143,7 @@
         <label class="toggle-row" for="anonymous-memory">
           <span class="toggle-text">
             <span class="strong" data-i18n="anonymous_memory">Anonymous memory</span>
-            <span class="hint" data-i18n="anonymous_memory_hint">Hide module mappings after specialization</span>
+            <span class="hint" data-i18n="anonymous_memory_hint">Hide module mappings after specialization. Costs memory: every app keeps its own copy of the modules' code</span>
           </span>
           <input id="anonymous-memory" type="checkbox" role="switch">
           <span class="switch" aria-hidden="true"></span>
@@ -151,7 +151,7 @@
         <label class="toggle-row" for="custom-linker">
           <span class="toggle-text">
             <span class="strong" data-i18n="custom_linker">Custom linker</span>
-            <span class="hint" data-i18n="custom_linker_hint">Load modules without the system linker (experimental)</span>
+            <span class="hint" data-i18n="custom_linker_hint">Load modules without the system linker (experimental). KriZygisk's library then stays loaded in apps</span>
           </span>
           <input id="custom-linker" type="checkbox" role="switch">
           <span class="switch" aria-hidden="true"></span>

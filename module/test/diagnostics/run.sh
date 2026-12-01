@@ -21,7 +21,9 @@ cat > "$T/bin/getprop" <<'X'
 #!/bin/sh
 echo "fake-$1"
 X
-chmod +x "$T/bin/logcat" "$T/bin/getprop"
+# dmesg prints whatever the test puts in $T/dmesg_out (nothing at first).
+printf '#!/bin/sh\n[ -f "%s/dmesg_out" ] && cat "%s/dmesg_out"\nexit 0\n' "$T" "$T" > "$T/bin/dmesg"
+chmod +x "$T/bin/logcat" "$T/bin/getprop" "$T/bin/dmesg"
 export KZ_WORK_DIR="$T/work" KZ_DIAG_ROOT="$T/kz" KZ_TOMBSTONES="$T/tomb" KZ_PSTORE="$T/pstore" \
        KZ_BOOT_ID_FILE="$T/boot_id" KZ_MODULES_DIR="$T/mods" KZ_DOWNLOAD_DIR="$T/dl" PATH="$T/bin:$PATH"
 run() { $SH "$SCRIPT" "$@"; }
@@ -87,6 +89,16 @@ ok "report has status and config" '[ -f "$T"/x/report-*/status.txt ] && grep -q 
 ok "report has no package names" '! grep -rq "com.secret.app" "$T/x"'
 ok "report lists zygisk modules only" 'grep -qx "modA enabled" "$T"/x/report-*/zygisk-modules.txt && ! grep -q plain "$T"/x/report-*/zygisk-modules.txt'
 ok "report work dir cleaned" '[ -z "$(ls -d "$D"/report-* 2>/dev/null)" ]'
+ok "no dmesg file when the kernel log has no KriZygisk lines" '[ ! -e "$T"/x/report-*/dmesg.txt ]'
+
+# A log buffer that turned over since boot: say so, and use the kernel-log mirror when present.
+printf '#!/bin/sh\nexit 0\n' > "$T/bin/logcat"
+printf '[ 5.1] krizygisk: daemon v2.7 started, root KernelSU, denylist_mode 2\n[ 5.2] other: noise\n' > "$T/dmesg_out"
+out=$(run status)
+ok "status explains an empty log" 'grep -q "no KriZygisk lines left in the log buffer" <<<"$out"'
+ok "status shows kernel-log key events only" 'grep -q "krizygisk: daemon v2.7 started" <<<"$out" && ! grep -q "other: noise" <<<"$out"'
+rm -rf "$T/x"; arc=$(run export); mkdir -p "$T/x" && tar -xzf "$arc" -C "$T/x"
+ok "report keeps the kernel-log key events" 'grep -q "krizygisk: daemon v2.7 started" "$T"/x/report-*/dmesg.txt && ! grep -q noise "$T"/x/report-*/dmesg.txt'
 ok "usage error" '! run bogus 2>/dev/null'
 
 echo "diagnostics: $pass passed, $fail failed"

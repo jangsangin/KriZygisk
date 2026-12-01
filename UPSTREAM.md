@@ -184,6 +184,12 @@ upstream authors.
      list; the safe-resetprop result and the config watcher fold under a summary that keeps
      their state visible. A memory line shows the PSS of KriZygisk's own processes (monitor,
      daemon, companions), read once per open/refresh.
+   - From a field report (v2.6-kri.1, exec gate, SUSFS, both experimental switches on): the
+     monitor reads "Exec gate" instead of "Tracing" when `monitor_mode=exec_gate`
+     (`module.prop` keeps `tracing` for compatibility); the hints of "Anonymous memory" and
+     "Custom linker" say what they cost (a private copy of module code in every app; the
+     library staying loaded in apps); the report says why its log section is empty (the log
+     buffer turned over since boot) and keeps the `krizygisk:` kernel-log lines (`dmesg.txt`).
 
 ## Credits
 

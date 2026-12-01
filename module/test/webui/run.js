@@ -18,8 +18,8 @@ const MEM = 'zygisk-ptrace64 1180\nzygiskd64 1720\nzygiskd64-lsposed 650\nnot-ou
 const APPS = 'package:com.example.app\npackage:org.very.long.package.name.that.keeps.going.and.going.forever.app\npackage:com.shared.one\n---UIDS---\ncom.example.app 10123\norg.very.long.package.name.that.keeps.going.and.going.forever.app 10124\ncom.shared.one 10200\ncom.shared.two 10200\nandroid 1000\n';
 
 function statusOut(o) {
-  o = Object.assign({ prop: PROP, root: 'root=KernelSU\nversion_text=ksud 1.0.0\n', rom: 'ro.build.version.oplusrom.display=ColorOS 16.0\n', config: 'exclude_apps=com.example.app\n', modules: MODULES, watch: WATCH_OK, srp: SRP_OK, asb: '', kh: '', cp: '', ms: '', mem: MEM }, o || {});
-  return ['PROP', 'ROOT', 'ROM', 'ASB', 'CONFIG', 'MODULES', 'WATCH', 'SRP', 'KH', 'CP', 'MS', 'MEM'].map((k) => `---${k}---\n${o[k.toLowerCase()] ? b64(o[k.toLowerCase()]) : ''}`).join('\n') + '\n';
+  o = Object.assign({ prop: PROP, root: 'root=KernelSU\nversion_text=ksud 1.0.0\n', rom: 'ro.build.version.oplusrom.display=ColorOS 16.0\n', config: 'exclude_apps=com.example.app\n', modules: MODULES, watch: WATCH_OK, srp: SRP_OK, asb: '', kh: '', cp: '', ms: '', mm: '', mem: MEM }, o || {});
+  return ['PROP', 'ROOT', 'ROM', 'ASB', 'CONFIG', 'MODULES', 'WATCH', 'SRP', 'KH', 'CP', 'MS', 'MM', 'MEM'].map((k) => `---${k}---\n${o[k.toLowerCase()] ? b64(o[k.toLowerCase()]) : ''}`).join('\n') + '\n';
 }
 
 async function open(browser, opt) {
@@ -458,6 +458,9 @@ async function open(browser, opt) {
     r = await p.evaluate(() => ({ srp: document.getElementById('v-srp-state').closest('summary') !== null, watch: document.getElementById('v-watch-state').closest('summary') !== null, open: document.querySelectorAll('details.more[open]').length }));
     ok(r.srp && r.watch && r.open === 0, 'key values stay in the folded summaries: ' + JSON.stringify(r));
     await ctx.close();
+    const g = await open(browser, { storage: { 'krizygisk.lang': 'en' }, status: { mm: 'exec_gate\n', prop: PROP.replace('monitor_status=running', 'monitor_status=tracing') } });
+    ok(await g.p.evaluate(() => document.getElementById('v-monitor').textContent === 'Exec gate' && document.getElementById('v-monitor').classList.contains('value-good')), 'exec gate shown instead of tracing');
+    await g.ctx.close();
     const n = await open(browser, { status: { mem: '' } });
     ok(await n.p.evaluate(() => document.getElementById('v-mem').hidden), 'no memory line without readings');
     await n.ctx.close();

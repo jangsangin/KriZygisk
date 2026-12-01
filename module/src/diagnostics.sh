@@ -121,7 +121,21 @@ status() {
   fi
   echo
   echo "Recent log:"
-  logcat -d -v brief -t 3000 2>/dev/null | grep -iE 'zygisk' | tail -n 20
+  recent=$(logcat -d -v brief -t 3000 2>/dev/null | grep -iE 'zygisk' | tail -n 20)
+  if [ -n "$recent" ]; then
+    echo "$recent"
+  else
+    # KriZygisk logs at boot and on events only, so a log buffer that has turned over since
+    # holds none of its lines. Say so instead of printing an empty section.
+    echo "  (no KriZygisk lines left in the log buffer; it has turned over since boot."
+    echo "   'Log to dmesg' keeps the key events in the kernel log.)"
+  fi
+  kernel=$(dmesg 2>/dev/null | grep 'krizygisk: ' | tail -n 10)
+  if [ -n "$kernel" ]; then
+    echo
+    echo "Kernel log (key events):"
+    echo "$kernel"
+  fi
 }
 
 export_report() {
@@ -149,6 +163,9 @@ export_report() {
     echo "abi=$(getprop ro.product.cpu.abi)"
   } > "$tmp/system.txt"
   logcat -d -v threadtime -t 20000 2>/dev/null | grep -iE 'zygisk' | tail -n 1000 > "$tmp/logcat.txt"
+  # Key events mirrored with 'Log to dmesg' outlive the log buffer; only KriZygisk's own lines.
+  dmesg 2>/dev/null | grep 'krizygisk: ' | tail -n 200 > "$tmp/dmesg.txt"
+  [ -s "$tmp/dmesg.txt" ] || rm -f "$tmp/dmesg.txt"
   [ -d "$PREV" ] && cp -r "$PREV" "$tmp/prev_boot" 2>/dev/null
   if tar -czf "$out" -C "$DIAG" "report-$stamp" 2>/dev/null; then
     rm -rf "$tmp"

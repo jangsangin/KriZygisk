@@ -80,6 +80,7 @@ const I18N = {
     abi: "ABI",
     running: "Работает",
     tracing: "Отслеживается",
+    exec_gate: "Шлюз exec",
     stopped: "Остановлен",
     exited: "Завершён",
     injected: "Внедрён",
@@ -108,9 +109,9 @@ const I18N = {
     save_failed: "Не удалось сохранить настройку",
     bridge_missing: "Не найден поддерживаемый мост WebUI",
     anonymous_memory: "Анонимная память",
-    anonymous_memory_hint: "Скрывать отображения модулей в памяти после специализации",
+    anonymous_memory_hint: "Скрывать отображения модулей после специализации. Больше памяти: каждое приложение держит свою копию кода модулей",
     custom_linker: "Собственный компоновщик",
-    custom_linker_hint: "Загружать модули без системного компоновщика (экспериментально)",
+    custom_linker_hint: "Загружать модули без системного компоновщика (экспериментально). Библиотека KriZygisk тогда остаётся в приложениях",
     plt_engine: "Движок PLT-хуков",
     plt_engine_hint: "Реализация хуков для модулей ZN",
     app_exclude: "Исключение приложений",
@@ -256,6 +257,7 @@ const I18N = {
     abi: "ABI",
     running: "Running",
     tracing: "Tracing",
+    exec_gate: "Exec gate",
     stopped: "Stopped",
     exited: "Exited",
     injected: "Injected",
@@ -284,9 +286,9 @@ const I18N = {
     save_failed: "Failed to save setting",
     bridge_missing: "No supported WebUI bridge detected",
     anonymous_memory: "Anonymous memory",
-    anonymous_memory_hint: "Hide module mappings after specialization",
+    anonymous_memory_hint: "Hide module mappings after specialization. Costs memory: every app keeps its own copy of the modules' code",
     custom_linker: "Custom linker",
-    custom_linker_hint: "Load modules without the system linker (experimental)",
+    custom_linker_hint: "Load modules without the system linker (experimental). KriZygisk's library then stays loaded in apps",
     plt_engine: "PLT hook engine",
     plt_engine_hint: "Hook implementation for ZN modules",
     app_exclude: "App exclusion",
@@ -432,6 +434,7 @@ const I18N = {
     abi: "ABI",
     running: "يعمل",
     tracing: "قيد التتبع",
+    exec_gate: "بوابة exec",
     stopped: "متوقف",
     exited: "انتهى",
     injected: "تم الحقن",
@@ -460,9 +463,9 @@ const I18N = {
     save_failed: "تعذّر حفظ الإعداد",
     bridge_missing: "لم يُعثر على جسر WebUI مدعوم",
     anonymous_memory: "ذاكرة مجهولة",
-    anonymous_memory_hint: "إخفاء تعيينات الوحدات في الذاكرة بعد التخصيص",
+    anonymous_memory_hint: "إخفاء تعيينات الوحدات بعد التخصيص. يستهلك ذاكرة أكثر: يحتفظ كل تطبيق بنسخته الخاصة من شيفرة الوحدات",
     custom_linker: "رابط مخصّص",
-    custom_linker_hint: "تحميل الوحدات دون رابط النظام (تجريبي)",
+    custom_linker_hint: "تحميل الوحدات دون رابط النظام (تجريبي). تبقى مكتبة KriZygisk عندها محمّلة في التطبيقات",
     plt_engine: "محرك خطافات PLT",
     plt_engine_hint: "طريقة تنفيذ الخطافات لوحدات ZN",
     app_exclude: "استثناء التطبيقات",
@@ -608,6 +611,7 @@ const I18N = {
     abi: "ABI",
     running: "运行中",
     tracing: "追踪中",
+    exec_gate: "exec 闸门",
     stopped: "已停止",
     exited: "已退出",
     injected: "已注入",
@@ -636,9 +640,9 @@ const I18N = {
     save_failed: "保存设置失败",
     bridge_missing: "找不到支持的 WebUI bridge",
     anonymous_memory: "匿名内存",
-    anonymous_memory_hint: "特化后隐藏模块的内存映射",
+    anonymous_memory_hint: "特化后隐藏模块的内存映射。更占内存：每个应用都保留一份模块代码的副本",
     custom_linker: "自定义链接器",
-    custom_linker_hint: "不经过系统链接器加载模块（实验性）",
+    custom_linker_hint: "不经过系统链接器加载模块（实验性）。此时 KriZygisk 的库会留在应用中",
     plt_engine: "PLT Hook 引擎",
     plt_engine_hint: "ZN 模块的 PLT Hook 实现",
     app_exclude: "应用排除",
@@ -1368,6 +1372,7 @@ function parseSectionOutput(stdout) {
     moduleStatus: decodeBase64Utf8(sections.MS || ""),
     asb: decodeBase64Utf8(sections.ASB || ""),
     mem: decodeBase64Utf8(sections.MEM || ""),
+    monitorMode: decodeBase64Utf8(sections.MM || "").trim(),
   };
 }
 
@@ -1451,6 +1456,8 @@ function unifiedStatusCommand() {
     `  base64 < ${CONFIG_DIR}/crash_protection.status 2>/dev/null`,
     '  echo "---MS---"',
     `  base64 < ${CONFIG_DIR}/modules.status 2>/dev/null`,
+    '  echo "---MM---"',
+    `  base64 < ${CONFIG_DIR}/monitor_mode 2>/dev/null`,
     '  echo "---MEM---"',
     // Proportional memory (PSS, shared pages split between their users) of KriZygisk's own
     // processes: monitor, daemons and companions. One ps call; RSS where smaps_rollup is absent.
@@ -1528,6 +1535,7 @@ async function refresh(showSuccessToast) {
       crash: sections.crash,
       moduleStatus: parseModuleStatus(sections.moduleStatus, sections.crash),
       mem: parseMemory(sections.mem),
+      monitorMode: sections.monitorMode,
     };
     renderOverview();
 
@@ -1598,6 +1606,11 @@ function renderOverview() {
   $("l-zygote").textContent = `${t("zygote")}${abiPart}`;
   $("l-daemon").textContent = `${t("daemon")}${abiPart}`;
   renderStatus("v-monitor", monitor);
+  // With the KRILIKD exec gate the monitor does not trace init; module.prop keeps "tracing"
+  // for compatibility, the label says what actually happens.
+  if (monitor === "tracing" && snapshot.monitorMode === "exec_gate") {
+    $("v-monitor").textContent = t("exec_gate");
+  }
   renderStatus("v-zygote", zygote.status);
   renderStatus("v-daemon", daemon.status);
   renderHero(overallTone(monitor, zygote.status, daemon.status));

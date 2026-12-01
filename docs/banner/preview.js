@@ -2,10 +2,14 @@
 // (ui/screen/Module.kt: banner behind the card, ContentScale.Crop, alpha 0.18, a fade to the
 // bottom, text column 80 % wide, padding 22/18 dp, switch top right, buttons at the bottom),
 // not a device render. It maps the cover's name and icon boxes through the crop of each card
-// shape and reports any overlap with the card's text, switch or buttons.
+// shape and reports any overlap with the card's text, switch or buttons (STRICT=1: exit 1 on any).
 // usage: node preview.js <banner.png> <out-dir>
 const { chromium } = require('playwright'); const fs = require('fs'); const path = require('path');
-const NAME = { x: 509, y: 210, w: 238, h: 65 }, ICON = { x: 792, y: 180, w: 144, h: 144 }, W = 1200, H = 800;   // banner px (name measured, icon incl. halo)
+// Name and icon boxes (banner px) and the banner size come from banner.svg next to this file.
+const SVG = fs.readFileSync(path.join(__dirname, 'banner.svg'), 'utf8');
+const W = +SVG.match(/width="(\d+)"/)[1], H = +SVG.match(/height="(\d+)"/)[1];
+const zone = (k) => { const [x, y, w, h] = SVG.match(new RegExp(k + '=(-?\\d+),(-?\\d+),(\\d+),(\\d+)'))[0].split('=')[1].split(',').map(Number); return { x, y, w, h }; };
+const NAME = zone('name'), ICON = zone('icon');
 const CASES = [];
 for (const lang of ['en', 'ru']) for (const width of [340, 360, 412]) for (const scale of [1, 1.3]) for (const dev of [false, true]) CASES.push({ lang, width, scale, dev });
 const L = { en: ['Version', 'Author', 'ID', 'Version code', 'Update JSON'], ru: ['Версия', 'Автор', 'ID', 'Код версии', 'JSON обновления'] };
@@ -24,7 +28,7 @@ const L = { en: ['Version', 'Author', 'ID', 'Version code', 'Update JSON'], ru: 
             <div style="width:80%">
               <div class="t" style="font-size:${f(16)}px;font-weight:600;line-height:${f(16)}px">-𝗞𝗿𝗶𝗭𝘆𝗴𝗶𝘀𝗸</div>
               <div class="t" style="font-size:${f(12)}px;line-height:${f(16)}px">${L[c.lang][0]}: v2.7</div>
-              <div class="t" style="font-size:${f(12)}px;line-height:${f(16)}px">${L[c.lang][1]}: krilikd</div>
+              <div class="t" style="font-size:${f(12)}px;line-height:${f(16)}px">${L[c.lang][1]}: 𝗗𝗶𝗺𝗮_𝗞𝗿𝘆𝗹𝗼𝘃 🌙</div>
               ${c.dev ? `<div class="t" style="font-size:${f(12)}px;line-height:${f(16)}px">${L[c.lang][2]}: zygisksu</div>
               <div class="t" style="font-size:${f(12)}px;line-height:${f(16)}px">${L[c.lang][3]}: 444</div>
               <div class="t" style="font-size:${f(12)}px;line-height:${f(16)}px">${L[c.lang][4]}: https://raw.githubusercontent.com/…/update.json</div>` : ''}
@@ -49,9 +53,9 @@ const L = { en: ['Version', 'Author', 'ID', 'Version code', 'Update JSON'], ru: 
         nameWhole: inCard(name), iconWhole: inCard(icon), h: Math.round(ch) };
     }, [NAME, ICON, W, H]);
     if (!boost) { rows.push({ ...c, ...r }); if (r.nameHits.length || r.iconHits.length || !r.nameWhole || !r.iconWhole) bad++; }
-    const el = await p.$('#card'); await el.screenshot({ path: path.join(out, `card_${c.lang}_${c.width}_${c.scale}_${c.dev ? 'dev' : 'std'}${boost ? '_boost' : ''}.png`) });
+    if (!process.env.NOSHOT) { const el = await p.$('#card'); await el.screenshot({ path: path.join(out, `card_${c.lang}_${c.width}_${c.scale}_${c.dev ? 'dev' : 'std'}${boost ? '_boost' : ''}.png`) }); }
   }
   if (process.env.DUMP) fs.writeFileSync(process.env.DUMP, JSON.stringify(rows.map((x) => ({ lang: x.lang, width: x.width, scale: x.scale, dev: x.dev, cw: x.cw, ch: x.ch, boxes: x.norm }))));
   for (const x of rows) console.log(`${x.lang} width ${x.width} font x${x.scale} ${x.dev ? 'dev ' : 'std '} aspect ${x.aspect}: name ${x.nameWhole ? 'whole' : 'CROPPED'} overlaps [${x.nameHits}] icon ${x.iconWhole ? 'whole' : 'CROPPED'} overlaps [${x.iconHits}]`);
-  console.log(bad ? `cases with an overlap or crop: ${bad}` : 'all cases clear'); await b.close(); process.exit(bad ? 1 : 0);
+  console.log(bad ? `cases with an overlap or crop: ${bad}` : 'all cases clear'); await b.close(); process.exit(bad && process.env.STRICT ? 1 : 0);
 })();

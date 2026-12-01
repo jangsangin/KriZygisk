@@ -4,10 +4,16 @@ run-name: Release ${{ github.ref_name }} by ${{ github.actor }}
 # Manual only (Actions -> Release -> Run workflow). Builds the release ZIP of the chosen branch
 # and publishes a GitHub release: tag = verName from build.gradle.kts, notes from
 # docs/release-notes/<tag>.md, assets = the release ZIP and its .sha256. An existing release
-# for that tag is never touched: bump verName first.
+# for that tag keeps its tag and files; with "notes_only" its text is replaced from the notes
+# file and nothing is built. For a new build, bump verName first.
 
 on:
   workflow_dispatch:
+    inputs:
+      notes_only:
+        description: 'Only refresh the text of the existing release from docs/release-notes'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -38,33 +44,45 @@ jobs:
           notes="docs/release-notes/$tag.md"
           [ -s "$notes" ] || { echo "::error::$notes is missing"; exit 1; }
           if gh release view "$tag" >/dev/null 2>&1; then
-            echo "::error::release $tag already exists; bump verName for a new release"; exit 1
+            if [ "${{ inputs.notes_only }}" = true ]; then
+              gh release edit "$tag" --notes-file "$notes"
+              echo "Notes of $tag refreshed from $notes: $(gh release view "$tag" --json url --jq .url)"
+              echo "mode=notes" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            echo "::error::release $tag already exists; bump verName, or run with notes_only to refresh its text"; exit 1
           fi
+          [ "${{ inputs.notes_only }}" != true ] || { echo "::error::notes_only: release $tag does not exist yet"; exit 1; }
+          echo "mode=create" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "notes=$notes" >> "$GITHUB_OUTPUT"
 
       - name: Setup Java
+        if: steps.meta.outputs.mode == 'create'
         uses: actions/setup-java@v5
         with:
           distribution: zulu
           java-version: "21"
 
       - name: Android SDK 37, NDK 27.2
+        if: steps.meta.outputs.mode == 'create'
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.2.12479018" > /dev/null
 
       - name: Rust nightly and cargo-ndk
+        if: steps.meta.outputs.mode == 'create'
         run: |
           rustup toolchain install nightly --profile minimal -c rust-src -t aarch64-linux-android,x86_64-linux-android,armv7-linux-androideabi
           rustup override set nightly
 
       - name: Install cargo-ndk
+        if: steps.meta.outputs.mode == 'create'
         uses: taiki-e/install-action@v2
         with:
           tool: cargo-ndk
 
       - name: Build release ZIP
+        if: steps.meta.outputs.mode == 'create'
         id: build
         run: |
           set -euo pipefail
@@ -76,6 +94,7 @@ jobs:
           echo "zip=$PWD/$1" >> "$GITHUB_OUTPUT"
 
       - name: Publish the release
+        if: steps.meta.outputs.mode == 'create'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.meta.outputs.tag }}

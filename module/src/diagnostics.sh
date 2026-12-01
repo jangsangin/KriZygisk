@@ -167,64 +167,183 @@ guard_clear() {
 
 value() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -n1; }
 
+# ---- Action output (V2.7+) -------------------------------------------------------------------
+# KernelSU Next shows an Action's stdout as one monospace text that wraps long lines and scrolls
+# to the end after every line; stderr is not shown at all, and ANSI colours are not rendered.
+# So: plain text, short lines wrapped at word boundaries, a marker column that reads without
+# colour or emoji (+ ok, ! warning, x error, ? unknown), the summary first, the log tail after it
+# and the overall result once more as the last line. Every value comes from a check made now;
+# nothing is assumed. Exit status: 1 when something is broken, 0 otherwise.
+W=44
+lang_ru() {
+  case "${KZ_LANG:-$(getprop persist.sys.locale 2>/dev/null)}" in ru*|uk*|be*|kk*) return 0 ;; '') ;; *) return 1 ;; esac
+  case "$(getprop ro.product.locale 2>/dev/null)" in ru*|uk*|be*|kk*) return 0 ;; esac
+  return 1
+}
+L() { if [ "$LRU" = 1 ]; then printf '%s' "$1"; else printf '%s' "$2"; fi; }
+# UTF-8 aware helpers for a byte-oriented awk (LC_ALL=C everywhere, so busybox/toybox awk on
+# the phone and gawk/mawk on a host count the same way): a character is a lead byte plus its
+# continuation bytes (0x80-0xBF); widths and cuts count characters and never split one.
+AWKLIB='
+function iscont(c) { return c >= "\200" && c < "\300" }
+function clen(s,   i, n) { n = 0; for (i = 1; i <= length(s); i++) if (!iscont(substr(s, i, 1))) n++; return n }
+function cbytes(s, k,   i, n) { n = 0; for (i = 1; i <= length(s); i++) if (!iscont(substr(s, i, 1))) { n++; if (n > k) return i - 1 } return length(s) }
+function cut1(s, w,   i, n, c, brk) {   # bytes of the first line of s at most w characters wide
+  n = 0; brk = 0
+  for (i = 1; i <= length(s); i++) {
+    c = substr(s, i, 1); if (iscont(c)) continue
+    n++; if (n > w) break
+    if (n > w / 2 && (c == " " || c == "/" || c == ";" || c == "," || c == "_" || c == "." || c == "-")) brk = (c == " ") ? i - 1 : i
+  }
+  if (n <= w) return length(s)
+  return brk ? brk : cbytes(s, w)
+}
+function emit(s, w, ind,   k) {
+  while (clen(s) > w) { k = cut1(s, w); print substr(s, 1, k); s = substr(s, k + 1); sub(/^ +/, "", s); s = ind s }
+  print s
+}'
+# One summary row: marker, label padded to 16 characters, value wrapped under itself.
+row() {
+  LC_ALL=C awk -v w="$W" -v m="$1" -v lab="$2" -v val="$3" "$AWKLIB"'
+    BEGIN { pad = lab; while (clen(pad) < 16) pad = pad " "; head = m " " pad " "; ind = sprintf("%" clen(head) "s", "")
+      emit(head val, w, ind) }'
+}
+# Free text wrapped at spaces (or / ; , _ . - inside long tokens), continuation lines indented.
+wrap() {  # indent
+  LC_ALL=C awk -v w="$W" -v ind="${1:-}" "$AWKLIB"'{ gsub(/\r/, ""); emit($0, w, ind) }'
+}
+rule() { printf '%s\n' '--------------------------------------------'; }
+
 status() {
-  echo "KriZygisk $(sed -n 's/^version=//p' "${0%/*}/module.prop" 2>/dev/null)"
-  desc=$(sed -n 's/^description=//p' "$WORK_DIR/module.prop" 2>/dev/null)
-  [ -n "$desc" ] && echo "$desc"
-  echo
+  LRU=0; lang_ru && LRU=1
+  ERR=0; WARN=0; UNK=0; NOTES=''
+  note() { NOTES="$NOTES
+- $1"; }
+  ver=$(sed -n 's/^version=//p' "$MODULE_PROP" 2>/dev/null | head -n1)
+  rp="$WORK_DIR/module.prop"
+  # --- what is known now -------------------------------------------------------------------------
   if [ -f "$SAFE" ]; then
     n=$(sed -n 's/^failed_boots=//p' "$SAFE" 2>/dev/null | head -n1)
-    echo "SAFE MODE: Zygisk is off because ${n:-$GUARD_LIMIT} boots in a row did not complete."
-    echo "The evidence is kept (export a report). To try again: WebUI > Try again, or"
-    echo "reinstall KriZygisk, then reboot."
-    echo
+    ERR=1; note "$(L "Безопасный режим: Zygisk выключен после ${n:-$GUARD_LIMIT} незавершённых загрузок подряд. Повторить: WebUI > «Попробовать снова» или переустановка, затем перезагрузка." "Safe mode: Zygisk is off after ${n:-$GUARD_LIMIT} boots in a row did not complete. To try again: WebUI > Try again, or reinstall, then reboot.")"
   fi
-  mm=$(cat "$WORK_DIR/monitor_mode" 2>/dev/null)
-  [ -n "$mm" ] && echo "Zygote caught by: $mm"
+  ms=''; [ -f "$rp" ] && ms=$(value "$rp" monitor_status)
+  case "$ms" in
+    tracing) mon_m='+'; mon_v=$(L 'работает' 'running') ;;
+    stopped|exited) mon_m='x'; ERR=1; why=$(value "$rp" monitor_stop_reason)
+      mon_v="$(L 'остановлен' 'stopped')${why:+ ($why)}"; note "$(L 'Monitor не работает: Zygisk-модули в новых процессах не загружаются.' 'The monitor is not running: Zygisk modules do not load in new processes.')" ;;
+    *) mon_m='?'; UNK=1; mon_v=$(L 'нет данных' 'no data'); note "$(L 'Состояние Monitor не опубликовано (ещё идёт загрузка или файл состояния недоступен).' 'The monitor has published no state (still booting, or the status file is unavailable).')" ;;
+  esac
+  zrows=''
+  for b in 64 32; do
+    zs=''; [ -f "$rp" ] && zs=$(value "$rp" "zygote_${b}_status")
+    [ -n "$zs" ] || continue
+    case "$zs" in
+      injected) zm='+'; zv=$(L 'внедрён' 'injected') ;;
+      not_injected) zm='x'; ERR=1; zv=$(L 'не внедрён' 'not injected'); note "$(L "Zygote ${b}-bit не внедрён." "Zygote ${b}-bit is not injected.")" ;;
+      *) zm='?'; UNK=1; zv=$(L 'неизвестно' 'unknown') ;;
+    esac
+    ds=$(value "$rp" "daemon_${b}_status")
+    case "$ds" in
+      running) : ;;
+      crashed) zm='x'; ERR=1; zv="$zv, $(L 'демон упал' 'daemon crashed')"; de=$(value "$rp" "daemon_${b}_error"); note "$(L "Демон ${b}-bit упал" "The ${b}-bit daemon crashed")${de:+: $de}" ;;
+      '') ;;
+      *) [ "$zm" = '+' ] && zm='!'; WARN=1; zv="$zv, $(L 'демон' 'daemon'): $ds" ;;
+    esac
+    zrows="$zrows$zm|Zygote ${b}-bit|$zv
+"
+  done
+  if [ -z "$zrows" ]; then UNK=1; zrows="?|Zygote|$(L 'нет данных' 'no data')
+"; fi
+  mm=$(cat "$WORK_DIR/monitor_mode" 2>/dev/null | head -n1)
+  if [ -n "$mm" ]; then cm='+'; cv="$mm"; else cm='?'; UNK=1; cv=$(L 'не определено' 'not determined'); fi
   kh="$WORK_DIR/kernel_hiding.status"
   if [ -f "$kh" ]; then
-    owner=$(value "$kh" unmount_owner)
-    ver=$(value "$kh" susfs_version)
-    echo "Unmounting: $owner${ver:+ (SUSFS $ver)}"
-  fi
+    owner=$(value "$kh" unmount_owner); sv=$(value "$kh" susfs_version)
+    case "$owner" in
+      kernel) um='+'; uv="$(L 'ядро' 'kernel')" ;;
+      krizygisk|zygisk|module) um='+'; uv='KriZygisk' ;;
+      '') um='?'; UNK=1; uv=$(L 'неизвестно' 'unknown') ;;
+      *) um='+'; uv="$owner" ;;
+    esac
+    [ -n "$sv" ] && uv="$uv (SUSFS $sv)"
+    [ "$(value "$kh" susfs)" = unknown ] && { [ "$um" = '+' ] && um='?'; UNK=1; uv="$uv, SUSFS: $(L 'неизвестно' 'unknown')"; }
+  else um='?'; UNK=1; uv=$(L 'нет данных' 'no data'); fi
   cp="$WORK_DIR/crash_protection.status"
-  if [ "$(value "$cp" enabled)" = "0" ]; then
-    echo "Crash protection: off"
-  else
-    sus=$(sed -n 's/^suspended=//p' "$cp" 2>/dev/null | tr '\n' ' ')
-    echo "Crash protection: on${sus:+, suspended until reboot: $sus}"
+  sus=$(sed -n 's/^suspended=//p' "$cp" 2>/dev/null | tr '\n' ' ' | sed 's/ $//')
+  if [ ! -f "$cp" ]; then pm='?'; UNK=1; pv=$(L 'нет данных' 'no data')
+  else case "$(value "$cp" enabled)" in
+    0) pm='!'; WARN=1; pv=$(L 'выключена' 'off'); note "$(L 'Защита от сбоев выключена: модуль, роняющий Zygote, не будет приостановлен.' 'Crash protection is off: a module that crashes Zygote is not suspended.')" ;;
+    1) pm='+'; pv=$(L 'включена' 'on') ;;
+    *) pm='x'; ERR=1; pv=$(L 'ошибка состояния' 'state error'); note "$(L 'Файл состояния защиты от сбоев повреждён.' 'The crash protection state file is malformed.')" ;;
+  esac; fi
+  if [ -n "$sus" ]; then [ "$pm" = '+' ] && pm='!'; WARN=1; pv="$pv; $(L 'приостановлены до перезагрузки' 'suspended until reboot'): $sus"
+    note "$(L 'Приостановленные модули роняли Zygote в этой загрузке; после перезагрузки они попробуют снова.' 'Suspended modules crashed Zygote in this boot; they try again after a reboot.')"; fi
+  # --- modules -----------------------------------------------------------------------------------
+  msf="$WORK_DIR/modules.status"; mrows=''; mcount=0
+  if [ -f "$msf" ]; then
+    reporter=$(value "$msf" reporter)
+    mrows=$(sed -n 's/^module=\(.*\)|\(.*\)$/\1|\2/p' "$msf" | while IFS='|' read -r id st; do
+      case "$st" in
+        loaded) echo "+|loaded|$id" ;;
+        suspended|rejected) echo "!|not loaded|$id ($st)" ;;
+        dlopen_failed|no_entry) echo "x|error|$id ($st)" ;;
+        *) echo "?|unknown|$id" ;;
+      esac; done)
+    mcount=$(printf '%s' "$mrows" | grep -c . 2>/dev/null)
+    printf '%s\n' "$mrows" | grep -q '^x|' && { WARN=1; note "$(L 'Модуль не загрузился (ошибка загрузки): проблема самого модуля, KriZygisk при этом работает.' 'A module failed to load: a problem of that module; KriZygisk itself keeps working.')"; }
+    printf '%s\n' "$mrows" | grep -q '^!|not loaded|.*(rejected)' && WARN=1
   fi
-  ms="$WORK_DIR/modules.status"
-  if [ -f "$ms" ]; then
-    echo
-    echo "Modules ($(value "$ms" reporter)):"
-    sed -n 's/^module=\(.*\)|\(.*\)$/  \1: \2/p' "$ms"
+  # --- result ------------------------------------------------------------------------------------
+  if [ "$ERR" = 1 ]; then RES=$(L 'ошибка' 'error')
+  elif [ "$WARN" = 1 ]; then RES=$(L 'работает, есть предупреждения' 'working, with warnings')
+  elif [ "$UNK" = 1 ]; then RES=$(L 'частично неизвестно' 'partly unknown')
+  else RES=$(L 'работает' 'working'); fi
+  # --- output --------------------------------------------------------------------------------------
+  echo "KriZygisk ${ver:-?}"
+  echo "$(L 'Итог' 'Result'): $RES"
+  rule
+  row "$mon_m" Monitor "$mon_v"
+  printf '%s' "$zrows" | while IFS='|' read -r m l v; do [ -n "$m" ] && row "$m" "$l" "$v"; done
+  row "$cm" "$(L 'Перехват Zygote' 'Zygote caught by')" "$cv"
+  row "$um" "$(L 'Размонтирование' 'Unmounting')" "$uv"
+  row "$pm" "$(L 'Защита от сбоев' 'Crash protection')" "$pv"
+  echo
+  if [ -f "$msf" ]; then
+    echo "$(L 'Модули' 'Modules') ${reporter:-system_server}: $mcount"
+    if [ "$mcount" -gt 0 ] 2>/dev/null; then
+      printf '%s\n' "$mrows" | while IFS='|' read -r m st id; do [ -n "$m" ] && printf '%s %-10s %s\n' "$m" "$st" "$id" | wrap '             '; done
+    else echo "  $(L 'нет загруженных Zygisk-модулей' 'no Zygisk modules loaded')"; fi
+  else
+    echo "$(L 'Модули system_server: нет данных (ещё не сообщены)' 'Modules system_server: no data (not reported yet)')"
   fi
   if [ -f "$PREV/summary.txt" ]; then
-    echo
-    n=0
-    for f in "$PREV"/*; do
-      [ -f "$f" ] && [ "${f##*/}" != summary.txt ] && n=$((n + 1))
-    done
-    echo "Previous boot evidence kept: $n file(s), completed=$(value "$PREV/summary.txt" completed)"
+    n=0; for f in "$PREV"/*; do [ -f "$f" ] && [ "${f##*/}" != summary.txt ] && n=$((n + 1)); done
+    echo; echo "$(L "Сохранены данные прошлой загрузки: файлов $n, завершена=$(value "$PREV/summary.txt" completed)" "Previous boot evidence kept: $n file(s), completed=$(value "$PREV/summary.txt" completed)")" | wrap '  '
+  fi
+  if [ -n "$NOTES" ]; then
+    echo; echo "$(L 'Пояснение' 'Notes'):"
+    printf '%s\n' "$NOTES" | grep . | wrap '  '
   fi
   echo
-  echo "Recent log:"
-  recent=$(logcat -d -v brief -t 3000 2>/dev/null | grep -iE 'zygisk' | tail -n 20)
+  rule
+  echo "$(L 'Технический журнал (хвост; полный — экспорт отчёта)' 'Technical log (tail; full log: export a report)')" | wrap '  '
+  recent=$(logcat -d -v brief -t 3000 2>/dev/null | grep -iE 'zygisk' | tail -n 12)
   if [ -n "$recent" ]; then
-    echo "$recent"
+    printf '%s\n' "$recent" | wrap '    '
   else
     # KriZygisk logs at boot and on events only, so a log buffer that has turned over since
-    # holds none of its lines. Say so instead of printing an empty section.
-    echo "  (no KriZygisk lines left in the log buffer; it has turned over since boot."
-    echo "   'Log to dmesg' keeps the key events in the kernel log.)"
+    # boot holds none of its lines.
+    echo "  $(L 'строк KriZygisk в буфере журнала уже нет (буфер перезаписан с момента загрузки); «Log to dmesg» сохраняет ключевые события в журнале ядра.' "no KriZygisk lines left in the log buffer; it has turned over since boot. 'Log to dmesg' keeps the key events in the kernel log.")" | wrap '  '
   fi
-  kernel=$(dmesg 2>/dev/null | grep 'krizygisk: ' | tail -n 10)
+  kernel=$(dmesg 2>/dev/null | grep 'krizygisk: ' | tail -n 5)
   if [ -n "$kernel" ]; then
-    echo
-    echo "Kernel log (key events):"
-    echo "$kernel"
+    echo "$(L 'Журнал ядра (ключевые события):' 'Kernel log (key events):')"
+    printf '%s\n' "$kernel" | wrap '    '
   fi
+  rule
+  echo "$(L 'Итог' 'Result'): $RES"
+  [ "$ERR" = 1 ] && return 1
+  return 0
 }
 
 export_report() {
@@ -268,7 +387,7 @@ export_report() {
 case "$1" in
   capture) capture ;;
   boot-completed) boot_completed ;;
-  status) status ;;
+  status) status; exit $? ;;
   export) export_report ;;
   guard) guard ;;
   safe-now) safe_now ;;

@@ -2,4 +2,5 @@
 # The module's Action button: current status, suspended modules and recent log lines.
 MODDIR=${0%/*}
 sh "$MODDIR/diagnostics.sh" status
-exit 0
+# The exit status is the real result: 1 when something is broken (see the Result line).
+exit $?

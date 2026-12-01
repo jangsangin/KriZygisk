@@ -12,17 +12,15 @@ DY_NAME = int(sys.argv[2]) if len(sys.argv) > 2 else 55      # name offset
 # between the author line and the update URL, crossing only the short ID / version-code /
 # "update JSON:" lines left of it (measured on the owner's screenshot: card 1175x775 px, cover
 # scale 0.824). At 140 the URL lines ran through it.
-# Name size: owner asked for a taller name with the same bottom edge. NAME_SCALE grows it from the
-# first cover's 156 px around that bottom edge and right-aligns it just before the icon; 2x would
-# be twice as long and run into the icon, 1.6x is the largest that fits beside it.
-NAME_SCALE = float(sys.argv[3]) if len(sys.argv) > 3 else 1.6
-NAME_SIZE = round(156 * NAME_SCALE, 1)
-NAME_SPACING = round(-6 * NAME_SCALE, 1)
+# Name: the first cover's width (x 538-1218), only taller. The owner asked for the same bottom
+# edge and twice the height, not a wider word: the letters are stretched vertically by
+# NAME_STRETCH around their bottom edge.
+NAME_STRETCH = float(sys.argv[3]) if len(sys.argv) > 3 else 2.0
+NAME_SIZE, NAME_SPACING, NAME_X = 156, -6, 532
 NAME_BOTTOM = 344 + DY_NAME                                # glyph bottom, unchanged
-NAME_RIGHT = 1272 - 44                                     # just before the icon
-NAME_W, NAME_H = round(680 * NAME_SCALE), round(148 * NAME_SCALE)
-NAME_BASE = round(NAME_BOTTOM - 32 * NAME_SCALE)           # baseline: 32 px above the bottom at 1x
-NAME_X = round(NAME_RIGHT - NAME_W - 6 * NAME_SCALE)       # text x sits ~6 px left of the glyph box
+NAME_BASE = NAME_BOTTOM - 32                               # baseline at 1x height
+NAME_W, NAME_H = 680, round(148 * NAME_STRETCH)
+NAME_RIGHT = 538 + NAME_W
 ICON_X, ICON_Y, ICON = 1272, 150 + DY, 250
 HY, AMP, PERIOD = 690, 92, 420          # helix centre line, amplitude, length of one turn
 
@@ -78,7 +76,7 @@ svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewB
     <path d="{strand(math.pi)}" stroke="#17A57A" stroke-width="8"/>
     <path d="{strand(0)}" stroke="url(#strandA)" stroke-width="9"/>
   </g>
-  <text id="name" x="{NAME_X}" y="{NAME_BASE}" font-family="Inter Display, Inter, sans-serif" font-weight="900" font-size="{NAME_SIZE}" letter-spacing="{NAME_SPACING}" fill="url(#title)">KriZygisk</text>
+  <text id="name" transform="translate(0 {NAME_BOTTOM}) scale(1 {NAME_STRETCH}) translate(0 -{NAME_BOTTOM})" x="{NAME_X}" y="{NAME_BASE}" font-family="Inter Display, Inter, sans-serif" font-weight="900" font-size="{NAME_SIZE}" letter-spacing="{NAME_SPACING}" fill="url(#title)">KriZygisk</text>
   <g id="icon" transform="translate({ICON_X} {ICON_Y})">
     <rect width="{ICON}" height="{ICON}" rx="56" fill="url(#icon)"/>
     <g transform="translate({ICON / 2} {ICON / 2}) scale({ICON / 120 * 1.66:.3f}) translate(-32 -32)" fill="none" stroke="#02130E" stroke-width="5" stroke-linecap="round">

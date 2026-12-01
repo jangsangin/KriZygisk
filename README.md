@@ -27,7 +27,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/krilikd-factory/KriZygisk/actions/workflows/ci.yml?query=branch%3Amaster"><img src="https://img.shields.io/badge/⬇️_Download_(CI)-16a34a?style=for-the-badge&logo=github&logoColor=white" alt="Download"></a>
+  <a href="https://github.com/krilikd-factory/KriZygisk/releases/latest"><img src="https://img.shields.io/github/v/release/krilikd-factory/KriZygisk?style=for-the-badge&logo=github&label=Release&color=16a34a" alt="Latest release"></a>
+  <a href="https://github.com/krilikd-factory/KriZygisk/actions/workflows/ci.yml?query=branch%3Amaster"><img src="https://img.shields.io/badge/⬇️_Download_(CI)-0f766e?style=for-the-badge&logo=github&logoColor=white" alt="Download"></a>
   <a href="UPSTREAM.md"><img src="https://img.shields.io/badge/🧬_Upstream_%26_differences-0f766e?style=for-the-badge&logo=github&logoColor=white" alt="Upstream and differences"></a>
   <a href="https://t.me/AutoSystemBoost/3425"><img src="https://img.shields.io/badge/Telegram-229ED9?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram"></a>
 </p>
@@ -104,7 +105,8 @@ Sources and tests for every item are in [UPSTREAM.md](UPSTREAM.md).
 
 | Step | |
 |:---:|:---|
-| 1️⃣ | Download a ZIP from [CI artifacts](https://github.com/krilikd-factory/KriZygisk/actions/workflows/ci.yml?query=branch%3Amaster). Use `release` for daily use and `debug` only to collect logs. Each ZIP has a `.sha256` file. |
+| 0️⃣ | Remove any other Zygisk provider (ReZygisk, BreZygisk, YukiZygisk, OnyxZygisk) in your root manager and reboot. Zygisk Next, NeoZygisk and NyaZygisk are replaced in place. |
+| 1️⃣ | Download the release ZIP from [Releases](https://github.com/krilikd-factory/KriZygisk/releases/latest) (or a fresh build from [CI artifacts](https://github.com/krilikd-factory/KriZygisk/actions/workflows/ci.yml?query=branch%3Amaster); use `release` for daily use and `debug` only to collect logs). Each ZIP has a `.sha256` file. |
 | 2️⃣ | Install it from KernelSU, APatch or Magisk (on Magisk, built-in Zygisk must be **off**). |
 | 3️⃣ | Reboot, then check the card: `🟢 KriZygisk · 🛰️ Monitor ✅ · 🧬 Zygote ✅`. |
 
@@ -116,7 +118,7 @@ Sources and tests for every item are in [UPSTREAM.md](UPSTREAM.md).
 | Magisk | 26402, built-in Zygisk disabled |
 
 > [!IMPORTANT]
-> **One Zygisk implementation at a time.** KriZygisk keeps the family id `zygisksu`, so it replaces an installed Zygisk Next, NeoZygisk or NyaZygisk. ReZygisk, BreZygisk, YukiZygisk and OnyxZygisk use their own ids; while one of them is enabled, the installer stops and changes nothing. Disable it first.
+> **One Zygisk implementation at a time.** KriZygisk keeps the family id `zygisksu`, so it replaces an installed Zygisk Next, NeoZygisk or NyaZygisk. ReZygisk, BreZygisk, YukiZygisk and OnyxZygisk use their own ids; while one of them is enabled, the installer stops and changes nothing. **Remove it in your root manager and reboot before installing KriZygisk.**
 
 ## 🎛 WebUI
 

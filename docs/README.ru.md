@@ -27,7 +27,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/krilikd-factory/KriZygisk/actions/workflows/ci.yml?query=branch%3Amaster"><img src="https://img.shields.io/badge/⬇️_Скачать_(CI)-16a34a?style=for-the-badge&logo=github&logoColor=white" alt="Скачать"></a>
+  <a href="https://github.com/krilikd-factory/KriZygisk/releases/latest"><img src="https://img.shields.io/github/v/release/krilikd-factory/KriZygisk?style=for-the-badge&logo=github&label=Релиз&color=16a34a" alt="Последний релиз"></a>
+  <a href="https://github.com/krilikd-factory/KriZygisk/actions/workflows/ci.yml?query=branch%3Amaster"><img src="https://img.shields.io/badge/⬇️_Скачать_(CI)-0f766e?style=for-the-badge&logo=github&logoColor=white" alt="Скачать"></a>
   <a href="../UPSTREAM.md"><img src="https://img.shields.io/badge/🧬_Происхождение_и_отличия-0f766e?style=for-the-badge&logo=github&logoColor=white" alt="Происхождение и отличия"></a>
   <a href="https://t.me/AutoSystemBoost/3425"><img src="https://img.shields.io/badge/Telegram-229ED9?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram"></a>
 </p>
@@ -104,7 +105,8 @@ KriZygisk внедряется в Zygote через `ptrace`. Он загруж�
 
 | Шаг | |
 |:---:|:---|
-| 1️⃣ | Скачайте ZIP из [артефактов CI](https://github.com/krilikd-factory/KriZygisk/actions/workflows/ci.yml?query=branch%3Amaster). `release` — для повседневного использования, `debug` — только для сбора логов. У каждого ZIP есть файл `.sha256`. |
+| 0️⃣ | Удалите другие Zygisk-провайдеры (ReZygisk, BreZygisk, YukiZygisk, OnyxZygisk) в root-менеджере и перезагрузитесь. Zygisk Next, NeoZygisk и NyaZygisk заменяются на месте. |
+| 1️⃣ | Скачайте ZIP со страницы [релизов](https://github.com/krilikd-factory/KriZygisk/releases/latest) (или свежую сборку из [артефактов CI](https://github.com/krilikd-factory/KriZygisk/actions/workflows/ci.yml?query=branch%3Amaster): `release` — для повседневного использования, `debug` — только для сбора логов). У каждого ZIP есть файл `.sha256`. |
 | 2️⃣ | Установите из KernelSU, APatch или Magisk (в Magisk встроенный Zygisk должен быть **выключен**). |
 | 3️⃣ | Перезагрузитесь и проверьте карточку: `🟢 KriZygisk · 🛰️ Monitor ✅ · 🧬 Zygote ✅`. |
 
@@ -116,7 +118,7 @@ KriZygisk внедряется в Zygote через `ptrace`. Он загруж�
 | Magisk | 26402, встроенный Zygisk выключен |
 
 > [!IMPORTANT]
-> **Одновременно — только одна реализация Zygisk.** KriZygisk сохраняет общий id семейства `zygisksu`, поэтому заменяет установленный Zygisk Next, NeoZygisk или NyaZygisk. У ReZygisk, BreZygisk, YukiZygisk и OnyxZygisk свои id; пока один из них включён, установщик останавливается и ничего не меняет. Сначала выключите его.
+> **Одновременно — только одна реализация Zygisk.** KriZygisk сохраняет общий id семейства `zygisksu`, поэтому заменяет установленный Zygisk Next, NeoZygisk или NyaZygisk. У ReZygisk, BreZygisk, YukiZygisk и OnyxZygisk свои id; пока один из них включён, установщик останавливается и ничего не меняет. **Перед установкой KriZygisk удалите его в root-менеджере и перезагрузитесь.**
 
 ## 🎛 WebUI
 

@@ -86,7 +86,7 @@ if [ -n "$krz_conflicts" ]; then
   ui_print "*********************************************************"
   ui_print "! Another Zygisk implementation is enabled:$krz_conflicts"
   ui_print "! Two Zygisk implementations must not run at the same time."
-  ui_print "! Disable or remove it in your root manager, reboot,"
+  ui_print "! Remove it in your root manager, reboot,"
   ui_print "! then install KriZygisk again. Nothing was changed."
   abort    "*********************************************************"
 fi

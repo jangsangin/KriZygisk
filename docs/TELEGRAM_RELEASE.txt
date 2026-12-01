@@ -14,4 +14,4 @@
 - Демон легче, в простое не просыпается, лишние потоки уходят сами
 - Оба API модулей: Magisk Zygisk v5 и Zygisk Next v4
 - Выбор для приложений из DenyList: не трогать, без модулей, с модулями
-@footer ⚠️ Только один Zygisk: KriZygisk заменяет Zygisk Next и совместимые реализации. ReZygisk/BreZygisk перед установкой выключите.
+@footer ⚠️ Только один Zygisk: перед установкой KriZygisk удалите другие Zygisk-провайдеры (Zygisk Next, ReZygisk, BreZygisk, YukiZygisk и др.) и перезагрузитесь.

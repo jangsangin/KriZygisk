@@ -10,7 +10,7 @@
 <h1 align="center">KriZygisk</h1>
 
 <p align="center"><strong>One Zygisk for both module APIs — quiet when idle, honest about its state.</strong></p>
-<p align="center">A ptrace-based Zygisk for KernelSU, APatch and Magisk.</p>
+<p align="center">A ptrace-based Zygisk for every root manager: KernelSU and its forks (KernelSU Next, SukiSU Ultra, ReSukiSU, YukiSU, WildKSU, MKSU, RKSU…), APatch and FolkPatch, Magisk, Kitsune Mask and Magisk Alpha.</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/ZYGISK_API-v5-16a34a?style=for-the-badge" alt="Zygisk API v5">
@@ -69,7 +69,7 @@ What sets it apart:
 | 🎨 **WebUI** | Dark AMOLED, light and **Liquid Glass** themes, Russian, English, Chinese and Arabic, no background refresh. |
 | 🤝 **ASB integration** | A documented read-only status interface for AutoSystemBoost's device page and `asbdiag`. |
 | 🛡 **Fail-safe install** | One Zygisk at a time: the installer stops, and changes nothing, when another implementation is enabled. |
-| 📱 **Platforms** | KernelSU (including LKM late-load and emulated soft reboot), APatch, Magisk · `arm64-v8a`, `armeabi-v7a`, `x86_64`, `riscv64` · Android 7.1+ · HyperOS `hyos_spawner`. |
+| 📱 **Root managers** | KernelSU and its forks — KernelSU Next, SukiSU Ultra, ReSukiSU, YukiSU, WildKSU, MKSU, RKSU and others (including LKM late-load and emulated soft reboot) · APatch, FolkPatch · Magisk, Kitsune Mask, Magisk Alpha · `arm64-v8a`, `armeabi-v7a`, `x86_64`, `riscv64` · Android 7.1+ · HyperOS `hyos_spawner`. |
 
 ## 🆕 What's inside
 
@@ -108,15 +108,15 @@ Sources and tests for every item are in [UPSTREAM.md](UPSTREAM.md).
 |:---:|:---|
 | 0️⃣ | Remove any other Zygisk provider (ReZygisk, BreZygisk, YukiZygisk, OnyxZygisk) in your root manager and reboot. Zygisk Next, NeoZygisk and NyaZygisk are replaced in place. |
 | 1️⃣ | Download the release ZIP from [Releases](https://github.com/krilikd-factory/KriZygisk/releases/latest) (or a fresh build from [CI artifacts](https://github.com/krilikd-factory/KriZygisk/actions/workflows/ci.yml?query=branch%3Amaster); use `release` for daily use and `debug` only to collect logs). Each ZIP has a `.sha256` file. |
-| 2️⃣ | Install it from KernelSU, APatch or Magisk (on Magisk, built-in Zygisk must be **off**). |
+| 2️⃣ | Install it from your root manager: KernelSU or any fork (KernelSU Next, SukiSU Ultra, ReSukiSU, YukiSU…), APatch/FolkPatch or Magisk/Kitsune Mask/Magisk Alpha (on Magisk, built-in Zygisk must be **off**). |
 | 3️⃣ | Reboot, then check the card: `🟢 KriZygisk · 🛰️ Monitor ✅ · 🧬 Zygote ✅`. |
 
 | Requirement | Minimum |
 |:---|:---|
 | Android | 7.1 (API 25) |
-| KernelSU | kernel 10940, ksud 11425 |
-| APatch | 10762 |
-| Magisk | 26402, built-in Zygisk disabled |
+| KernelSU and forks (Next, SukiSU, ReSukiSU, YukiSU…) | kernel 10940, ksud 11425; forks on their own version scale are supported |
+| APatch, FolkPatch | 10762 |
+| Magisk, Kitsune Mask, Magisk Alpha | 26402, built-in Zygisk disabled |
 
 > [!IMPORTANT]
 > **One Zygisk implementation at a time.** KriZygisk keeps the family id `zygisksu`, so it replaces an installed Zygisk Next, NeoZygisk or NyaZygisk. ReZygisk, BreZygisk, YukiZygisk and OnyxZygisk use their own ids; while one of them is enabled, the installer stops and changes nothing. **Remove it in your root manager and reboot before installing KriZygisk.**

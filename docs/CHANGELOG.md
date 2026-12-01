@@ -6,6 +6,7 @@
 - 🍃 Lighter at rest: freed memory goes back to the system when idle, one parked worker instead of two, 256 KiB stacks for the daemon's own threads; the WebUI shows KriZygisk's own memory.
 - 📦 Smaller install: minified WebUI, one script instead of two, comment-free scripts, no spoof-props.sh shim.
 - 🎛 WebUI: modules and device fold into buttons, settings come first, the monitor reads "Exec gate" with the KRILIKD kernel, the experimental switches say what they cost.
+- 🔑 Every root manager: KernelSU and all its forks (KernelSU Next, SukiSU Ultra, ReSukiSU, YukiSU, WildKSU…), APatch/FolkPatch, Magisk/Kitsune Mask/Magisk Alpha.
 - 🏷 Short version (v2.7), update channel and banner.
 
 ⚠️ Remove other Zygisk providers and reboot before installing.
@@ -16,6 +17,7 @@
 - 🍃 Легче в простое: освободившаяся память возвращается системе, один ждущий поток вместо двух, стеки служебных потоков 256 КиБ; WebUI показывает память KriZygisk.
 - 📦 Меньше после установки: сжатый WebUI, один скрипт вместо двух, скрипты без комментариев, без прокладки spoof-props.sh.
 - 🎛 WebUI: модули и устройство свёрнуты в кнопки, настройки выше, с ядром KRILIKD монитор показан как «Шлюз exec», экспериментальные переключатели говорят, чего стоят.
+- 🔑 Любой root-менеджер: KernelSU и все его форки (KernelSU Next, SukiSU Ultra, ReSukiSU, YukiSU, WildKSU…), APatch/FolkPatch, Magisk/Kitsune Mask/Magisk Alpha.
 - 🏷 Короткая версия (v2.7), канал обновлений и баннер.
 
 ⚠️ Перед установкой удалите другие Zygisk-провайдеры и перезагрузитесь.

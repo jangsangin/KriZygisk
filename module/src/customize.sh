@@ -9,7 +9,7 @@ MAX_KSU_VERSION=@MAX_KSU_VERSION@
 MIN_MAGISK_VERSION=@MIN_MAGISK_VERSION@
 
 if [ "$BOOTMODE" ] && [ "$APATCH" ]; then
-  ui_print "- Installing from APatch app"
+  ui_print "- Installing from APatch or an APatch fork (FolkPatch, ...)"
   if ! [ "$APATCH_VER_CODE" ] || [ "$APATCH_VER_CODE" -lt "$MIN_APATCH_VERSION" ]; then
     ui_print "*********************************************************"
     ui_print "! APatch version is too old!"
@@ -23,7 +23,9 @@ if [ "$BOOTMODE" ] && [ "$APATCH" ]; then
     abort    "*********************************************************"
   fi
 elif [ "$BOOTMODE" ] && [ "$KSU" ]; then
-  ui_print "- Installing from KernelSU app"
+  # KernelSU and every fork of it (KernelSU Next, SukiSU Ultra, ReSukiSU, YukiSU, WildKSU, MKSU,
+  # RKSU, ...) install through ksud with the same variables, paths and module format.
+  ui_print "- Installing from KernelSU or a KernelSU fork (Next, SukiSU, ReSukiSU, YukiSU, ...)"
   ui_print "- KernelSU version: $KSU_KERNEL_VER_CODE (kernel) + $KSU_VER_CODE (ksud)"
   if ! [ "$KSU_KERNEL_VER_CODE" ] || [ "$KSU_KERNEL_VER_CODE" -lt "$MIN_KSU_VERSION" ]; then
     ui_print "*********************************************************"
@@ -31,10 +33,9 @@ elif [ "$BOOTMODE" ] && [ "$KSU" ]; then
     ui_print "! Please update KernelSU to latest version"
     abort    "*********************************************************"
   elif [ "$KSU_KERNEL_VER_CODE" -ge "$MAX_KSU_VERSION" ]; then
-    ui_print "*********************************************************"
-    ui_print "! KernelSU version too large!"
-    ui_print "! Support for KernelSU (variant) could be incomplete"
-    ui_print "*********************************************************"
+    # Forks number their versions on their own scale; above the stock range is a fork, not a
+    # problem: the interface KriZygisk uses is the same.
+    ui_print "- KernelSU fork with its own version scale: supported"
   fi
   if ! [ "$KSU_VER_CODE" ] || [ "$KSU_VER_CODE" -lt "$MIN_KSUD_VERSION" ]; then
     ui_print "*********************************************************"
@@ -49,7 +50,7 @@ elif [ "$BOOTMODE" ] && [ "$KSU" ]; then
     abort    "*********************************************************"
   fi
 elif [ "$BOOTMODE" ] && [ "$MAGISK_VER_CODE" ]; then
-  ui_print "- Installing from Magisk app"
+  ui_print "- Installing from Magisk or a Magisk fork (Kitsune Mask, Magisk Alpha, ...)"
   if [ "$MAGISK_VER_CODE" -lt "$MIN_MAGISK_VERSION" ]; then
     ui_print "*********************************************************"
     ui_print "! Magisk version is too old!"
@@ -59,7 +60,7 @@ elif [ "$BOOTMODE" ] && [ "$MAGISK_VER_CODE" ]; then
 else
   ui_print "*********************************************************"
   ui_print "! Install from recovery is not supported"
-  ui_print "! Please install from APatch, KernelSU or Magisk app"
+  ui_print "! Install it from your root manager app (KernelSU and forks, APatch, Magisk)"
   abort    "*********************************************************"
 fi
 

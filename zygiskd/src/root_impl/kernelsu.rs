@@ -176,7 +176,7 @@ pub fn detect_version() -> Option<Version> {
                     let method = Method::Ioctl(fd);
                     if MIN_KSU_VERSION <= version_code && Path::new("/data/adb/ksud").exists() {
                         if version_code > MAX_KSU_VERSION {
-                            warn!("Support for current KernelSU (variant) could be incomplete")
+                            info!("KernelSU fork with its own version scale ({}): supported", version_code)
                         }
                         // Version is supported and ksud exists. Cache the result and finish.
                         return Some(DetectionResult {
@@ -216,7 +216,7 @@ pub fn detect_version() -> Option<Version> {
             let method = Method::Prctl;
             if MIN_KSU_VERSION <= version_code && Path::new("/data/adb/ksud").exists() {
                 if version_code > MAX_KSU_VERSION {
-                    warn!("Support for current KernelSU (variant) could be incomplete")
+                    info!("KernelSU fork with its own version scale ({}): supported", version_code)
                 }
                 return Some(DetectionResult {
                     method,

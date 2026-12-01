@@ -13,6 +13,6 @@
 ## 🎛 WebUI
 - Главная страница короче и упорядочена: состояние, модули, устройство
 - Технические детали свёрнуты, их состояние видно без раскрытия
-## 🏷 Версия
-- Короткая версия: v2.7 вместо v2.6-kri.1 (433-c58f29e-release)
+## 🔑 Любой root-менеджер
+- KernelSU и все форки (Next, SukiSU Ultra, ReSukiSU, YukiSU…), APatch/FolkPatch, Magisk/Kitsune
 @footer ⚠️ Только один Zygisk: перед установкой KriZygisk удалите другие Zygisk-провайдеры (Zygisk Next, ReZygisk, BreZygisk, YukiZygisk и др.) и перезагрузитесь.

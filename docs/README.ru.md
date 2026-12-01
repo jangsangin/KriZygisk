@@ -10,7 +10,7 @@
 <h1 align="center">KriZygisk</h1>
 
 <p align="center"><strong>Один Zygisk для обоих API модулей — тихий в простое и честный в статусе.</strong></p>
-<p align="center">Zygisk на основе ptrace для KernelSU, APatch и Magisk.</p>
+<p align="center">Zygisk на основе ptrace для любого root-менеджера: KernelSU и его форки (KernelSU Next, SukiSU Ultra, ReSukiSU, YukiSU, WildKSU, MKSU, RKSU…), APatch и FolkPatch, Magisk, Kitsune Mask и Magisk Alpha.</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/ZYGISK_API-v5-16a34a?style=for-the-badge" alt="Zygisk API v5">
@@ -69,7 +69,7 @@ KriZygisk внедряется в Zygote через `ptrace`. Он загруж�
 | 🎨 **WebUI** | Тёмная AMOLED, светлая и **Liquid Glass**, русский, английский, китайский и арабский, никаких фоновых обновлений. |
 | 🤝 **Связка с ASB** | Документированный интерфейс статуса (только чтение) для страницы устройства и `asbdiag`. |
 | 🛡 **Безопасная установка** | Только один Zygisk: если включена другая реализация, установщик останавливается и ничего не меняет. |
-| 📱 **Платформы** | KernelSU (включая LKM late-load и эмулированный soft reboot), APatch, Magisk · `arm64-v8a`, `armeabi-v7a`, `x86_64`, `riscv64` · Android 7.1+ · HyperOS `hyos_spawner`. |
+| 📱 **Root-менеджеры** | KernelSU и его форки — KernelSU Next, SukiSU Ultra, ReSukiSU, YukiSU, WildKSU, MKSU, RKSU и другие (включая LKM late-load и эмулированный soft reboot) · APatch, FolkPatch · Magisk, Kitsune Mask, Magisk Alpha · `arm64-v8a`, `armeabi-v7a`, `x86_64`, `riscv64` · Android 7.1+ · HyperOS `hyos_spawner`. |
 
 ## 🆕 Что внутри
 
@@ -108,15 +108,15 @@ KriZygisk внедряется в Zygote через `ptrace`. Он загруж�
 |:---:|:---|
 | 0️⃣ | Удалите другие Zygisk-провайдеры (ReZygisk, BreZygisk, YukiZygisk, OnyxZygisk) в root-менеджере и перезагрузитесь. Zygisk Next, NeoZygisk и NyaZygisk заменяются на месте. |
 | 1️⃣ | Скачайте ZIP со страницы [релизов](https://github.com/krilikd-factory/KriZygisk/releases/latest) (или свежую сборку из [артефактов CI](https://github.com/krilikd-factory/KriZygisk/actions/workflows/ci.yml?query=branch%3Amaster): `release` — для повседневного использования, `debug` — только для сбора логов). У каждого ZIP есть файл `.sha256`. |
-| 2️⃣ | Установите из KernelSU, APatch или Magisk (в Magisk встроенный Zygisk должен быть **выключен**). |
+| 2️⃣ | Установите из своего root-менеджера: KernelSU или любой его форк (KernelSU Next, SukiSU Ultra, ReSukiSU, YukiSU…), APatch/FolkPatch или Magisk/Kitsune Mask/Magisk Alpha (в Magisk встроенный Zygisk должен быть **выключен**). |
 | 3️⃣ | Перезагрузитесь и проверьте карточку: `🟢 KriZygisk · 🛰️ Monitor ✅ · 🧬 Zygote ✅`. |
 
 | Требование | Минимум |
 |:---|:---|
 | Android | 7.1 (API 25) |
-| KernelSU | ядро 10940, ksud 11425 |
-| APatch | 10762 |
-| Magisk | 26402, встроенный Zygisk выключен |
+| KernelSU и форки (Next, SukiSU, ReSukiSU, YukiSU…) | ядро 10940, ksud 11425; форки со своей шкалой версий поддерживаются |
+| APatch, FolkPatch | 10762 |
+| Magisk, Kitsune Mask, Magisk Alpha | 26402, встроенный Zygisk выключен |
 
 > [!IMPORTANT]
 > **Одновременно — только одна реализация Zygisk.** KriZygisk сохраняет общий id семейства `zygisksu`, поэтому заменяет установленный Zygisk Next, NeoZygisk или NyaZygisk. У ReZygisk, BreZygisk, YukiZygisk и OnyxZygisk свои id; пока один из них включён, установщик останавливается и ничего не меняет. **Перед установкой KriZygisk удалите его в root-менеджере и перезагрузитесь.**

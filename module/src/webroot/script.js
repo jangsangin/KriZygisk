@@ -708,7 +708,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Device and modules: two buttons in one row; each opens its panel under the row, one at a time.
+  // Device and diagnostics in one row, active modules in a row of its own; each button opens its panel under its row, one at a time.
   document.querySelectorAll(".fold-btn").forEach((button) => {
     button.addEventListener("click", () => setFold(button.getAttribute("aria-expanded") === "true" ? null : button.id.replace("btn-fold-", "")));
   });
@@ -1166,9 +1166,9 @@ function moduleStateBadge(state) {
   return `<span class="badge ${cls}" data-state="${state}">${escapeHtml(t(`ms_${state}`))}</span>`;
 }
 
-// Opens one fold panel ("env" or "modules") and closes the other; null closes both.
+// Opens one fold panel ("env", "modules" or "diag") and closes the others; null closes all.
 function setFold(name) {
-  ["env", "modules"].forEach((n) => {
+  ["env", "modules", "diag"].forEach((n) => {
     const open = n === name;
     $(`panel-${n}`).hidden = !open;
     $(`btn-fold-${n}`).setAttribute("aria-expanded", String(open));
@@ -1650,6 +1650,9 @@ function renderWatch(w) {
   $("v-watch-mode").dataset.tone = mode === "inotify" ? "good" : (mode ? "warn" : "");
   const state = code(w.watcher_watch_state);
   $("v-watch-state").textContent = state ? t(`ws_${state}`) : "-";
+  // The folded Diagnostics button names the watcher state (red when it is not watching).
+  $("v-diag-sub").textContent = state ? t(`ws_${state}`) : "";
+  $("v-diag-sub").classList.toggle("is-warn", state === "lost");
   const result = code(w.last_result) || "none";
   const error = code(w.last_error);
   $("v-watch-last").textContent = t(`wr_${result}`) + (error && error !== "none" ? ` · ${t(`we_${error}`)}` : "");

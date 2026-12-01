@@ -225,7 +225,7 @@ async function open(browser, opt) {
     ok(!errs.length, 'no page errors while switching themes ' + errs);
     // Liquid Glass keeps the dark text palette: same contrast tokens as dark.
     const tok = await p.evaluate(() => { document.documentElement.dataset.theme = 'glass'; const v = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(); return ['--text', '--muted', '--panel', '--accent-text', '--good', '--warn', '--bad'].map(v).join(' '); });
-    ok(tok === '#ECEEF1 #A3AAB5 #0A0C0F #5FF5CF #72D898 #F2B366 #FF9E94', 'glass text tokens = dark ' + tok);
+    ok(tok === '#ECEEF1 #A3AAB5 #0A0C0F #5FF0C2 #72D898 #F2B366 #FF9E94', 'glass text tokens = dark ' + tok);
     // Edge to edge: insets from the manager move the content clear of the system bars.
     const pad = await p.evaluate(() => {
       const s = document.createElement('style'); s.textContent = ':root{--window-inset-top:40px;--window-inset-bottom:24px}'; document.head.appendChild(s);
@@ -288,7 +288,8 @@ async function open(browser, opt) {
     const r = await c.p.evaluate(() => { const h = document.getElementById('hero'); const cs = getComputedStyle(h);
       return { tone: h.className, bg: cs.backgroundImage + ' ' + cs.backgroundColor, title: getComputedStyle(document.getElementById('hero-title')).color,
         value: getComputedStyle(document.getElementById('v-monitor')).color, card: getComputedStyle(document.querySelector('.card')).backgroundImage + ' ' + getComputedStyle(document.querySelector('.card')).backgroundColor }; });
-    ok(/tone-ok/.test(r.tone) && /rgba\(0, 240, 180/.test(r.bg) && !/rgb\(13, 31, 20\)/.test(r.bg) && r.title === 'rgb(0, 240, 180)' && r.value === 'rgb(95, 245, 207)', `ASB-hue hero ${theme} ` + JSON.stringify(r));
+    // The cover's emerald (#3EE6B0) and mint (#5FF0C2) since the owner aligned the WebUI with banner.png.
+    ok(/tone-ok/.test(r.tone) && /rgba\(62, 230, 176/.test(r.bg) && !/rgb\(13, 31, 20\)/.test(r.bg) && r.title === 'rgb(62, 230, 176)' && r.value === 'rgb(95, 240, 194)', `ASB-hue hero ${theme} ` + JSON.stringify(r));
     if (theme === 'dark') ok(/rgb\(6, 8, 10\)/.test(r.card), 'darker AMOLED cards ' + r.card);
     await c.ctx.close();
   }
@@ -374,6 +375,8 @@ async function open(browser, opt) {
       ok(!r.cp && r.dm && r.pressed === 'false,true,false' && r.hint === 'Размонтировать и не загружать модули', 'settings read from config.prop ' + JSON.stringify(r));
       await p.click('#denylist-mode-select button[data-mode="0"]'); await p.waitForTimeout(200);
       await p.click('label[for="crash-protection"]'); await p.waitForTimeout(200);
+      // "Log to dmesg" lives in the Diagnostics panel: open it, then tap.
+      await p.click('#btn-fold-diag'); await p.waitForTimeout(100);
       await p.click('label[for="dmesg-log"]'); await p.waitForTimeout(200);
       const cmds = await p.evaluate(() => window.__cmds.filter((c) => /config\.prop\.tmp/.test(c)).map((c) => (c.match(/printf '([a-z_]+=[0-9])/) || [])[1]));
       ok(cmds.join(',') === 'denylist_mode=0,crash_protection=1,dmesg_log=0', 'settings written ' + cmds.join(','));
@@ -388,14 +391,14 @@ async function open(browser, opt) {
       ok(def.cp && !def.dm && def.mode === '2', 'defaults: protection on, dmesg off, mode 2 ' + JSON.stringify(def));
       const before = await p.evaluate(() => window.__cmds.filter((c) => /diagnostics/.test(c)).length);
       ok(before === 0, 'no report is built without a tap');
-      await p.click('#btn-report'); await p.waitForTimeout(300);
+      await p.click('#btn-fold-diag'); await p.click('#btn-report'); await p.waitForTimeout(300);
       const r = await p.evaluate(() => ({ cmds: window.__cmds.filter((c) => /diagnostics/.test(c)), out: document.getElementById('v-report').textContent }));
       ok(r.cmds.length === 1 && r.cmds[0] === 'sh /data/adb/modules/zygisksu/diagnostics.sh export' && r.out === '/sdcard/Download/KriZygisk-report-20261130-120000.tar.gz', 'report on tap ' + JSON.stringify(r));
       await ctx.close();
     }
     for (const [name, report] of [['failed', { code: 1, stdout: '' }], ['odd path', { code: 0, stdout: '<b>x</b>; rm -rf /\n' }]]) {
       const { p, ctx } = await open(browser, { report, wait: 400 });
-      await p.click('#btn-report'); await p.waitForTimeout(300);
+      await p.click('#btn-fold-diag'); await p.click('#btn-report'); await p.waitForTimeout(300);
       const r = await p.evaluate(() => ({ out: document.getElementById('v-report').textContent, toast: document.getElementById('toast').className }));
       ok(r.out === '' && /error/.test(r.toast), `report ${name}: no path shown, error toast ` + JSON.stringify(r));
       await ctx.close();
@@ -423,15 +426,20 @@ async function open(browser, opt) {
     r = await p.evaluate(() => ({ s: shortVersion('v2.6-kri.1 (433-c58f29e-release)'), d: shortVersion('v2.7-debug'), e: shortVersion('') }));
     ok(r.s === 'v2.6-kri.1' && r.d === 'v2.7-debug' && r.e === '', 'older long versions are shortened: ' + JSON.stringify(r));
     r = await p.evaluate(() => [...document.querySelectorAll('#view-overview > section')].map((x) => x.id || x.getAttribute('aria-labelledby')));
-    ok(r.join() === 'hero,h-settings,folds,h-diag', 'overview order: status, settings, device/modules row, diagnostics: ' + r);
-    // No gap where the card was: the folds row and the diagnostics card sit one card gap apart.
-    const gap = await p.evaluate(() => { const f = document.getElementById('folds').getBoundingClientRect(), d = document.querySelector('[aria-labelledby="h-diag"]').getBoundingClientRect(),
-      s = document.querySelector('[aria-labelledby="h-settings"]').getBoundingClientRect(); return { fd: Math.round(d.top - f.bottom), sf: Math.round(f.top - s.bottom) }; });
-    ok(gap.fd >= 0 && gap.fd <= gap.sf + 1, 'no empty space where the resetprop card was: ' + JSON.stringify(gap));
+    ok(r.join() === 'hero,h-settings,folds', 'overview order: status, settings, the device/modules/diagnostics row: ' + r);
+    // Device and Diagnostics: two equal buttons in one row; Active modules: a full-width row of
+    // its own below them. The Diagnostics panel holds the dmesg switch (no longer in the
+    // settings), the report and the watcher.
+    r = await p.evaluate(() => { const b = ['env', 'diag'].map((n) => document.getElementById('btn-fold-' + n).getBoundingClientRect()), m = document.getElementById('btn-fold-modules').getBoundingClientRect();
+      return { top: Math.abs(b[0].top - b[1].top), w: Math.abs(b[0].width - b[1].width), h: Math.abs(b[0].height - b[1].height),
+        order: b[0].right <= b[1].left + 0.5 && m.top >= Math.max(b[0].bottom, b[1].bottom) && Math.abs(m.left - b[0].left) < 1 && Math.abs(m.right - b[1].right) < 1,
+        dmesgIn: !!document.querySelector('#panel-diag #dmesg-log') && !document.querySelector('[aria-labelledby="h-settings"] #dmesg-log'),
+        report: !!document.querySelector('#panel-diag #btn-report') && !!document.querySelector('#panel-diag #v-watch-state'), closed: document.getElementById('panel-diag').hidden }; });
+    ok(r.top < 1 && r.w < 1 && r.h < 1 && r.order && r.dmesgIn && r.report && r.closed, 'device + diagnostics in one row, active modules in its own row; diagnostics content behind its button: ' + JSON.stringify(r));
     r = await p.evaluate(() => { const a = document.getElementById('btn-fold-env').getBoundingClientRect(), b = document.getElementById('btn-fold-modules').getBoundingClientRect(), st = document.querySelector('[aria-labelledby="h-settings"]').getBoundingClientRect();
-      return { row: Math.abs(a.top - b.top) < 1 && a.right <= b.left + 0.5, under: a.top > st.bottom, env: document.getElementById('panel-env').hidden, mods: document.getElementById('panel-modules').hidden,
+      return { row: b.top >= a.bottom, under: a.top > st.bottom, env: document.getElementById('panel-env').hidden, mods: document.getElementById('panel-modules').hidden,
         ms: document.getElementById('v-modules-sub').textContent, es: document.getElementById('v-env-sub').textContent, n: document.getElementById('v-modules-count').textContent }; });
-    ok(r.row && r.under && r.env && r.mods && r.ms === 'LSPosed · ZN Module' && r.es === 'KernelSU · ColorOS 16.0 · SDK 36' && r.n === '2', 'device and modules: one row under the settings, closed, with a digest: ' + JSON.stringify(r));
+    ok(r.row && r.under && r.env && r.mods && r.ms === 'LSPosed · ZN Module' && r.es === 'KernelSU · ColorOS 16.0 · SDK 36' && r.n === '2', 'device row, then the modules row, under the settings, closed, with a digest: ' + JSON.stringify(r));
     await p.click('#btn-fold-env');
     r = await p.evaluate(() => ({ env: !document.getElementById('panel-env').hidden && document.getElementById('v-kernel').getBoundingClientRect().height > 0, exp: document.getElementById('btn-fold-env').getAttribute('aria-expanded') }));
     ok(r.env && r.exp === 'true', 'tapping the device button opens its panel: ' + JSON.stringify(r));
@@ -440,6 +448,11 @@ async function open(browser, opt) {
     ok(r.env && r.mods, 'one panel at a time: ' + JSON.stringify(r));
     await p.click('#btn-fold-modules');
     ok(await p.evaluate(() => document.getElementById('panel-modules').hidden), 'a second tap closes it');
+    await p.click('#btn-fold-diag');
+    r = await p.evaluate(() => ({ diag: !document.getElementById('panel-diag').hidden && document.getElementById('dmesg-log').closest('label').getBoundingClientRect().height > 0,
+      env: document.getElementById('panel-env').hidden, mods: document.getElementById('panel-modules').hidden, sub: document.getElementById('v-diag-sub').textContent }));
+    ok(r.diag && r.env && r.mods, 'the diagnostics button opens its panel alone: ' + JSON.stringify(r));
+    await p.click('#btn-fold-diag');
     r = await p.evaluate(() => { const s = [...document.querySelectorAll('[aria-labelledby="h-settings"] .strong')].map((e) => e.id || e.getAttribute('data-i18n')); return s.slice(0, 2).join(); });
     ok(r === 'plt-engine-label,anonymous_memory', 'PLT hook engine comes first in the settings: ' + r);
     await p.click('#btn-lang');

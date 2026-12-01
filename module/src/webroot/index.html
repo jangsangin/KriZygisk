@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#000000">
   <title>KriZygisk</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Cdefs%3E%3ClinearGradient id=%22g%22 x1=%220%22 y1=%220%22 x2=%221%22 y2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22#00F0B4%22/%3E%3Cstop offset=%221%22 stop-color=%22#007C63%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width=%2264%22 height=%2264%22 rx=%2216%22 fill=%22#000%22/%3E%3Crect x=%224%22 y=%224%22 width=%2256%22 height=%2256%22 rx=%2213%22 fill=%22url(#g)%22/%3E%3Cg fill=%22none%22 stroke=%22#000%22 stroke-width=%225%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M21 10c0 14 22 11 22 22s-22 8-22 22%22/%3E%3Cpath d=%22M43 10c0 14-22 11-22 22s22 8 22 22%22/%3E%3Cpath d=%22M26 19.5h12%22/%3E%3Cpath d=%22M26 44.5h12%22/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Cdefs%3E%3ClinearGradient id=%22g%22 x1=%220%22 y1=%220%22 x2=%221%22 y2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22#3EE6B0%22/%3E%3Cstop offset=%221%22 stop-color=%22#0FBF8C%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width=%2264%22 height=%2264%22 rx=%2216%22 fill=%22#02130E%22/%3E%3Crect x=%224%22 y=%224%22 width=%2256%22 height=%2256%22 rx=%2213%22 fill=%22url(#g)%22/%3E%3Cg fill=%22none%22 stroke=%22#02130E%22 stroke-width=%225%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M21 10c0 14 22 11 22 22s-22 8-22 22%22/%3E%3Cpath d=%22M43 10c0 14-22 11-22 22s22 8 22 22%22/%3E%3Cpath d=%22M26 19.5h12%22/%3E%3Cpath d=%22M26 44.5h12%22/%3E%3C/g%3E%3C/svg%3E">
   <script>
     // Theme before the first paint: the stored choice, else the system scheme.
     (function () {
@@ -163,18 +163,10 @@
             <button type="button" data-mode="2" data-i18n="denylist_mode_2" aria-pressed="true">With modules</button>
           </div>
         </div>
-        <label class="toggle-row" for="dmesg-log">
-          <span class="toggle-text">
-            <span class="strong" data-i18n="dmesg_log">Log to dmesg</span>
-            <span class="hint" data-i18n="dmesg_log_hint">Key events are copied to the kernel log and survive a crash</span>
-          </span>
-          <input id="dmesg-log" type="checkbox" role="switch">
-          <span class="switch" aria-hidden="true"></span>
-        </label>
       </section>
 
 
-      <section class="folds" id="folds" aria-labelledby="h-env h-modules">
+      <section class="folds" id="folds" aria-labelledby="h-env h-modules h-diag">
         <div class="fold-row">
           <button type="button" class="fold-btn" id="btn-fold-env" aria-expanded="false" aria-controls="panel-env">
             <span class="fold-top">
@@ -184,14 +176,13 @@
             <span class="fold-title" id="h-env" data-i18n="info">Device &amp; environment</span>
             <span class="fold-sub" id="v-env-sub"></span>
           </button>
-          <button type="button" class="fold-btn" id="btn-fold-modules" aria-expanded="false" aria-controls="panel-modules">
+          <button type="button" class="fold-btn" id="btn-fold-diag" aria-expanded="false" aria-controls="panel-diag">
             <span class="fold-top">
-              <span class="fold-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 3h6v3a2 2 0 1 0 0 4v0h3v4h-3a2 2 0 1 0 0 4h3v3H9v-3a2 2 0 1 0-4 0H3v-6h2a2 2 0 1 0 0-4H3V3h6z"/></svg></span>
-              <span class="count" id="v-modules-count">0</span>
+              <span class="fold-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>
               <span class="fold-chev" aria-hidden="true"></span>
             </span>
-            <span class="fold-title" id="h-modules" data-i18n="modules">Active modules</span>
-            <span class="fold-sub" id="v-modules-sub"></span>
+            <span class="fold-title" id="h-diag" data-i18n="diagnostics">Diagnostics</span>
+            <span class="fold-sub" id="v-diag-sub"></span>
           </button>
         </div>
         <div class="card fold-panel" id="panel-env" role="region" aria-labelledby="h-env" hidden>
@@ -224,30 +215,48 @@
             </div>
           </div>
         </div>
+        <div class="card fold-panel" id="panel-diag" role="region" aria-labelledby="h-diag" hidden>
+          <label class="toggle-row" for="dmesg-log">
+            <span class="toggle-text">
+              <span class="strong" data-i18n="dmesg_log">Log to dmesg</span>
+              <span class="hint" data-i18n="dmesg_log_hint">Key events are copied to the kernel log and survive a crash</span>
+            </span>
+            <input id="dmesg-log" type="checkbox" role="switch">
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+          <p class="hint" data-i18n="report_hint">The report is saved to Downloads only when you tap.</p>
+          <div class="actions">
+            <button type="button" class="button" id="btn-report" data-i18n="report_button">Create report</button>
+          </div>
+          <p class="hint note mono" id="v-report"></p>
+          <details class="more">
+            <summary><span class="label" id="h-watch" data-i18n="watch_title">config.prop watcher</span><span class="kv-value" id="v-watch-state">-</span></summary>
+            <div class="kv">
+              <div class="kv-row"><span class="label" data-i18n="watch_mode">Mode</span><span class="kv-value" id="v-watch-mode">-</span></div>
+              <div class="kv-row"><span class="label" data-i18n="watch_last">Last reload</span><span class="kv-value" id="v-watch-last">-</span></div>
+              <div class="kv-row"><span class="label" data-i18n="watch_reloads">Reloads</span><span class="kv-value" id="v-watch-reloads">-</span></div>
+              <div class="kv-row"><span class="label" data-i18n="watch_events">Events</span><span class="kv-value" id="v-watch-events">-</span></div>
+            </div>
+            <p class="hint note" data-i18n="watch_hint">Updated when the page opens and when you tap Reload; nothing runs in the background.</p>
+          </details>
+        </div>
+        <div class="fold-row fold-row-single">
+          <button type="button" class="fold-btn" id="btn-fold-modules" aria-expanded="false" aria-controls="panel-modules">
+            <span class="fold-top">
+              <span class="fold-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 3h6v3a2 2 0 1 0 0 4v0h3v4h-3a2 2 0 1 0 0 4h3v3H9v-3a2 2 0 1 0-4 0H3v-6h2a2 2 0 1 0 0-4H3V3h6z"/></svg></span>
+              <span class="count" id="v-modules-count">0</span>
+              <span class="fold-chev" aria-hidden="true"></span>
+            </span>
+            <span class="fold-title" id="h-modules" data-i18n="modules">Active modules</span>
+            <span class="fold-sub" id="v-modules-sub"></span>
+          </button>
+        </div>
         <div class="card fold-panel" id="panel-modules" role="region" aria-labelledby="h-modules" hidden>
             <p class="banner banner-warn" id="v-suspended" role="status" hidden></p>
             <div id="module-list" class="list"></div>
         </div>
       </section>
 
-      <section class="card" aria-labelledby="h-diag">
-        <h2 class="card-title" id="h-diag" data-i18n="diagnostics">Diagnostics</h2>
-        <p class="hint" data-i18n="report_hint">The report is saved to Downloads only when you tap.</p>
-        <div class="actions">
-          <button type="button" class="button" id="btn-report" data-i18n="report_button">Create report</button>
-        </div>
-        <p class="hint note mono" id="v-report"></p>
-        <details class="more">
-          <summary><span class="label" id="h-watch" data-i18n="watch_title">config.prop watcher</span><span class="kv-value" id="v-watch-state">-</span></summary>
-          <div class="kv">
-            <div class="kv-row"><span class="label" data-i18n="watch_mode">Mode</span><span class="kv-value" id="v-watch-mode">-</span></div>
-            <div class="kv-row"><span class="label" data-i18n="watch_last">Last reload</span><span class="kv-value" id="v-watch-last">-</span></div>
-            <div class="kv-row"><span class="label" data-i18n="watch_reloads">Reloads</span><span class="kv-value" id="v-watch-reloads">-</span></div>
-            <div class="kv-row"><span class="label" data-i18n="watch_events">Events</span><span class="kv-value" id="v-watch-events">-</span></div>
-          </div>
-          <p class="hint note" data-i18n="watch_hint">Updated when the page opens and when you tap Reload; nothing runs in the background.</p>
-        </details>
-      </section>
 
     </div>
 

@@ -165,7 +165,7 @@ guard_clear() {
   echo "Safe mode cleared: KriZygisk starts again after the next reboot."
 }
 
-value() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -n1; }
+value() { sed -n "/^$2=/{s/^$2=//p;q;}" "$1" 2>/dev/null; }
 
 # ---- Action output (V2.7+) -------------------------------------------------------------------
 # KernelSU Next shows an Action's stdout as one monospace text that wraps long lines and scrolls

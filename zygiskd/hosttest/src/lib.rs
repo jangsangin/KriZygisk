@@ -17,6 +17,8 @@ pub mod mountinfo;
 pub mod pool;
 #[path = "../../src/fdpass.rs"]
 pub mod fdpass;
+#[path = "../../src/zn_targets.rs"]
+pub mod zn_targets;
 
 #[cfg(test)]
 mod tests;
@@ -32,3 +34,5 @@ mod pool_tests;
 mod mountinfo_tests;
 #[cfg(test)]
 mod fdpass_tests;
+#[cfg(test)]
+mod zn_targets_tests;

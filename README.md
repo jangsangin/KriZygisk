@@ -66,7 +66,7 @@ What sets it apart:
 | 🪝 **Sturdy hooks** | ZN PLT hooks: each library is its own target, reload-aware, original valid at once. An inline hook is written while other threads are held outside the bytes being changed. |
 | 🧰 **Diagnostics** | Action button, a report in Downloads on tap (without the exclusion list), the console log of a previous boot that did not complete from pstore, optional logs to dmesg. |
 | 🧪 **Safe resetprop for OnePlus** | Opt-in, **off by default**. Four allowlisted properties, a device gate and a boot gate. |
-| 🎨 **WebUI** | Dark AMOLED, light and **Liquid Glass** themes, Russian, English, Chinese and Arabic, no background refresh. |
+| 🎨 **WebUI** | Dark AMOLED, light and **Liquid Glass** themes, Russian, English, Chinese, Arabic and Korean, no background refresh. |
 | 🤝 **ASB integration** | A documented read-only status interface for AutoSystemBoost's device page and `asbdiag`. |
 | 🛡 **Fail-safe install** | One Zygisk at a time: the installer stops, and changes nothing, when another implementation is enabled. |
 | 📱 **Platforms** | KernelSU (including LKM late-load and emulated soft reboot), APatch, Magisk · `arm64-v8a`, `armeabi-v7a`, `x86_64`, `riscv64` · Android 7.1+ · HyperOS `hyos_spawner`. |

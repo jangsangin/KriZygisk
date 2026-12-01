@@ -155,6 +155,14 @@ APatch and Magisk always keep KriZygisk's own unmounting. The setting applies af
 - **Action button and report.** The module's Action button prints the status, suspended modules and recent log lines. *Create report* in the WebUI saves an archive to Downloads only when you tap; it holds the status, the KriZygisk log and the previous boot's Zygote and system_server crashes, without the exclusion list. When a boot does not complete, the next one keeps that boot's console log from pstore (local, root only).
 - **Log to dmesg** (`dmesg_log=1`, off by default) copies key daemon events into the kernel log, so they survive a crash.
 
+## 🚪 KRILIKD exec gate
+
+On a KRILIKD kernel built with the opt-in **exec gate** (`CONFIG_KRILIKD_EXEC_GATE`), the monitor no longer traces init for the whole boot. The kernel holds Zygote for a moment right after `execve()` and tells the monitor, which attaches to Zygote directly; from there the hand-off to the injector is the same as before. init is not stopped on every fork, and nothing traces init anymore.
+
+- Used automatically when `/dev/krilikd_exec_gate` exists; `exec_gate=off` in config.prop keeps the old init tracing.
+- Fail-safe in the kernel: a held task continues after 3 s on its own, closing the device (monitor exit or crash) lets everything go, and more than 5 gated execs in a minute switch the gate off for the boot. The monitor then falls back to tracing init.
+- The Action button shows `Zygote caught by: exec_gate` or `ptrace_init`. Every other kernel keeps working as before.
+
 ## 🪝 PLT hooks for ZN modules
 
 ZN modules hook imports through `pltHook`. KriZygisk keeps YukiPLT as the default engine, with ByteHook and LSPlt selectable in the WebUI, and makes the chain manager around them stricter:

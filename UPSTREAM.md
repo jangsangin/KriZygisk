@@ -152,6 +152,15 @@ upstream authors.
    compaction when the private table or its lock cannot be used. Tests:
    `loader/test/quiesce_host/run.sh` (plain and ASan/UBSan).
 
+16. **KRILIKD exec gate client** (`loader/src/ptracer/monitor_impl.cpp`, `ExecGateHandler`). With
+   `/dev/krilikd_exec_gate` (KRILIKD kernel, `CONFIG_KRILIKD_EXEC_GATE`, protocol in the kernel
+   repo's `docs/krilikd-exec-gate.md`) the monitor watches the Zygote binary (and hyos_spawner on
+   64-bit), arms the gate and does not seize init. For each `exec <pid>` it seizes the held task,
+   requests a stop, releases it, and runs the unchanged identification and injector hand-off
+   from the `PTRACE_EVENT_STOP` (the same point `PTRACE_EVENT_EXEC` used to be). Start/stop map
+   to arm/disarm; the kernel's safe mode makes the monitor fall back to tracing init.
+   `exec_gate=off` disables it. `monitor_mode` records the mode.
+
 ## Credits
 
 NeoZygisk — JingMatrix and contributors. NyaZygisk — NkBe and contributors. KriZygisk adds the

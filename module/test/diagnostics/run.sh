@@ -65,9 +65,11 @@ ok "clean boot leaves evidence as it was" '[ "$(ls "$D/prev_boot" | sort | tr "\
 
 # Status: module results, suspension, kernel hiding.
 printf 'schema=1\nmode=auto\nsusfs=detected\nsusfs_version=v1.5.9\nunmount_owner=kernel\n' > "$T/work/kernel_hiding.status"
+printf "exec_gate\n" > "$T/work/monitor_mode"
 printf 'schema=1\nenabled=1\nboot_id=id-4\nsuspended=crashy\n' > "$T/work/crash_protection.status"
 printf 'schema=1\nreporter=system_server\nmodule=modA|loaded\nmodule=crashy|suspended\n' > "$T/work/modules.status"
 out=$(run status)
+ok "status shows how Zygote is caught" 'grep -q "Zygote caught by: exec_gate" <<<"$out"'
 ok "status shows kernel unmounting" 'grep -q "Unmounting: kernel (SUSFS v1.5.9)" <<<"$out"'
 ok "status shows suspension" 'grep -q "suspended until reboot: crashy" <<<"$out"'
 ok "status lists modules" 'grep -q "  modA: loaded" <<<"$out" && grep -q "  crashy: suspended" <<<"$out"'

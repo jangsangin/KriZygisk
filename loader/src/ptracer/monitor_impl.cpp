@@ -23,6 +23,7 @@ AppMonitor::AppMonitor()
     : event_loop_(),
       socket_handler_(*this),
       ptrace_handler_(*this),
+      gate_handler_(*this),
 #if defined(__LP64__)
       zygote_(*this, true),
 #else
@@ -290,11 +291,19 @@ void AppMonitor::run() {
     // fails for whoever comes second. Taking the control socket is unconditional and
     // unlinks whatever holds the name, so doing it before that is settled would leave a
     // monitor that then exits having unbound the socket of the one still tracing.
-    if (!ptrace_handler_.Init()) {
+    // With the KRILIKD exec gate the kernel reports Zygote execs, so init is never traced;
+    // without it (any other kernel, or exec_gate=off) the monitor traces init as before.
+    gate_mode_ = gate_handler_.Init();
+    write_monitor_mode();
+    if (!ptrace_handler_.Init(!gate_mode_)) {
         LOGE("failed to initialise the ptrace handler, exiting...");
         return;
     }
     event_loop_.RegisterHandler(ptrace_handler_, EPOLLIN | EPOLLET);
+    if (gate_mode_) {
+        event_loop_.RegisterHandler(gate_handler_, EPOLLIN | EPOLLET);
+        LOGI("KRILIKD exec gate armed: Zygote is caught at exec, init is not traced");
+    }
     if (!socket_handler_.Init()) {
         LOGE("failed to initialise the control socket handler, exiting...");
         return;
@@ -304,6 +313,14 @@ void AppMonitor::run() {
 }
 
 void AppMonitor::request_start() {
+    if (gate_mode_) {
+        if (tracing_state_ != TRACING && gate_handler_.command("arm")) {
+            LOGI("exec gate re-armed");
+            tracing_state_ = TRACING;
+        }
+        update_status();
+        return;
+    }
     if (tracing_state_ == STOPPING)
         tracing_state_ = TRACING;
     else if (tracing_state_ == STOPPED) {
@@ -315,6 +332,16 @@ void AppMonitor::request_start() {
 }
 
 void AppMonitor::request_stop(std::string reason) {
+    if (gate_mode_) {
+        if (tracing_state_ == TRACING) {
+            LOGI("stop requested: exec gate disarmed");
+            gate_handler_.command("disarm");
+            tracing_state_ = STOPPED;
+            monitor_stop_reason_ = std::move(reason);
+            update_status();
+        }
+        return;
+    }
     if (tracing_state_ == TRACING) {
         LOGI("stop tracing requested");
         tracing_state_ = STOPPING;
@@ -351,6 +378,122 @@ RearmResult AppMonitor::request_rearm() {
 
     update_status();
     return result;
+}
+
+// The kernel switched the gate off for this boot (too many gated execs in a minute). Fall
+// back to tracing init so later Zygote restarts are still seen; the monitor's own crash-loop
+// breaker keeps governing injection from here.
+void AppMonitor::on_gate_safemode() {
+    LOGW("exec gate entered kernel safe mode; falling back to tracing init");
+    gate_handler_.close_gate();
+    gate_mode_ = false;
+    write_monitor_mode("ptrace_init_after_gate_safemode");
+    if (tracing_state_ == TRACING) {
+        if (ptrace(PTRACE_SEIZE, 1, 0, PTRACE_O_TRACEFORK) == -1) {
+            PLOGE("seize init after gate safe mode");
+            tracing_state_ = STOPPED;
+            monitor_stop_reason_ = "exec gate safe mode";
+        }
+    }
+    update_status();
+}
+
+// monitor_mode: how Zygote is caught this boot ("exec_gate" or "ptrace_init"), for the
+// Action button and the report.
+void AppMonitor::write_monitor_mode(const char *mode) {
+    if (mode == nullptr) mode = gate_mode_ ? "exec_gate" : "ptrace_init";
+    std::string path = zygiskd::GetTmpPath() + "/monitor_mode";
+    std::string tmp = path + ".tmp";
+    if (auto fp = xopen_file(tmp.c_str(), "we")) {
+        fprintf(fp.get(), "%s\n", mode);
+        fp.reset();
+        rename(tmp.c_str(), path.c_str());
+    }
+}
+
+// --- ExecGateHandler Method Implementations ---
+
+AppMonitor::ExecGateHandler::~ExecGateHandler() { close_gate(); }
+
+void AppMonitor::ExecGateHandler::close_gate() {
+    if (fd_ >= 0) {
+        close(fd_);  // the kernel disarms and releases anything still held
+        fd_ = -1;
+    }
+}
+
+bool AppMonitor::ExecGateHandler::command(const char *cmd) {
+    if (fd_ < 0) return false;
+    size_t len = strlen(cmd);
+    ssize_t n;
+    do {
+        n = write(fd_, cmd, len);
+    } while (n == -1 && errno == EINTR);
+    if (n != static_cast<ssize_t>(len)) {
+        PLOGE("exec gate: %s", cmd);
+        return false;
+    }
+    return true;
+}
+
+void AppMonitor::ExecGateHandler::release(int pid) {
+    char cmd[32];
+    snprintf(cmd, sizeof(cmd), "release %d", pid);
+    command(cmd);  // ESRCH: already let go by the 3 s timeout; nothing else to do
+}
+
+bool AppMonitor::ExecGateHandler::Init() {
+    std::string config = zygiskd::GetTmpPath() + "/config.prop";
+    bool off = false;
+    if (auto fp = xopen_file(config.c_str(), "re")) {
+        file_readline(true, fp.get(), [&](std::string_view line) {
+            if (line == "exec_gate=off" || line == "exec_gate=0") off = true;
+            return !off;
+        });
+    }
+    if (off) {
+        LOGI("exec gate disabled in config.prop");
+        return false;
+    }
+    for (int attempt = 0; attempt < 20; ++attempt) {
+        fd_ = ::open("/dev/krilikd_exec_gate", O_RDWR | O_CLOEXEC | O_NONBLOCK);
+        if (fd_ >= 0 || errno != EBUSY) break;
+        usleep(25 * 1000);  // a previous monitor's descriptor is still being closed
+    }
+    if (fd_ < 0) {
+        if (errno != ENOENT) PLOGE("open exec gate");
+        return false;
+    }
+    std::string watch = "watch " + monitor_.get_abi_manager().program_path_;
+    bool ok = command(watch.c_str());
+#if defined(__LP64__)
+    ok = ok && command("watch /system_ext/bin/hyos_spawner") && command("watch /system/bin/hyos_spawner");
+#endif
+    ok = ok && command("arm");
+    if (!ok) {
+        LOGW("exec gate present but not usable; tracing init instead");
+        close_gate();
+        return false;
+    }
+    return true;
+}
+
+void AppMonitor::ExecGateHandler::HandleEvent(EventLoop &, uint32_t) {
+    char line[128];
+    for (;;) {
+        ssize_t n = read(fd_, line, sizeof(line) - 1);
+        if (n == -1 && errno == EINTR) continue;
+        if (n <= 0) break;  // EAGAIN: drained
+        line[n] = '\0';
+        int pid = 0;
+        unsigned index = 0;
+        if (sscanf(line, "exec %d %u", &pid, &index) == 2 && pid > 0) {
+            monitor_.ptrace_handler_.adoptGated(pid);
+        } else if (strncmp(line, "safemode", 8) == 0) {
+            monitor_.on_gate_safemode();
+            return;  // the descriptor is closed now
+        }
+    }
 }
 
 void AppMonitor::notify_init_detached() {
@@ -504,7 +647,37 @@ AppMonitor::SigChldHandler::~SigChldHandler() {
     if (signal_fd_ >= 0) close(signal_fd_);
 }
 
-bool AppMonitor::SigChldHandler::Init() {
+void AppMonitor::SigChldHandler::adoptGated(int pid) {
+    // Seize while the kernel holds the task, ask for a stop, then let the gate go: the
+    // task reports PTRACE_EVENT_STOP before its first user-space instruction, the same
+    // point the init-tracing path reaches at PTRACE_EVENT_EXEC.
+    bool seized = ptrace(PTRACE_SEIZE, pid, 0, 0) == 0;
+    if (!seized) PLOGE("seize gated process %d", pid);
+    if (seized && ptrace(PTRACE_INTERRUPT, pid, 0, 0) == -1) PLOGE("interrupt gated process %d", pid);
+    monitor_.gate_handler_.release(pid);
+    if (!seized) return;
+
+    int status = 0;
+    for (;;) {
+        while (waitpid(pid, &status, __WALL) == -1 && errno == EINTR) {}
+        if (stopped_with(status, SIGTRAP, PTRACE_EVENT_STOP) || !WIFSTOPPED(status)) break;
+        // A signal that raced the stop: forward it and keep waiting for the stop.
+        int sig = WPTEVENT(status) == 0 ? WSTOPSIG(status) : 0;
+        if (sig == SIGSTOP || sig == SIGTRAP) sig = 0;
+        ptrace(PTRACE_CONT, pid, 0, sig);
+    }
+    if (!WIFSTOPPED(status)) {
+        LOGW("gated process %d went away before the hand-off (%s)", pid, parse_status(status).c_str());
+        return;
+    }
+    if (!handleExecEvent(pid, status) && WIFSTOPPED(status)) {
+        LOGV("gated process %d is not a target, detaching", pid);
+        ptrace(PTRACE_DETACH, pid, 0, 0);
+    }
+}
+
+bool AppMonitor::SigChldHandler::Init(bool trace_init) {
+    trace_init_ = trace_init;
     sigset_t mask;
     sigemptyset(&mask);
     sigaddset(&mask, SIGCHLD);
@@ -516,6 +689,9 @@ bool AppMonitor::SigChldHandler::Init() {
     if (signal_fd_ == -1) {
         PLOGE("create signalfd");
         return false;
+    }
+    if (!trace_init) {
+        return true;  // the exec gate stands in for tracing init
     }
     // Only one process may trace init, so this is also what settles a race between two
     // monitors starting at once: the one that loses cannot do its job and says so.

@@ -147,7 +147,11 @@ private:
     class SigChldHandler : public EventHandler {
     public:
         explicit SigChldHandler(AppMonitor &monitor) : monitor_(monitor) {}
-        bool Init();
+        // trace_init=false: the KRILIKD exec gate reports Zygote, init is left alone.
+        bool Init(bool trace_init = true);
+        // A task the exec gate holds right after execve(): seize it, let the gate go, and
+        // run the same identification and hand-off as for a ptrace exec event.
+        void adoptGated(int pid);
         int GetFd() override;
         void HandleEvent(EventLoop &, uint32_t) override;
         ~SigChldHandler() override;
@@ -164,10 +168,32 @@ private:
         AppMonitor &monitor_;
         int signal_fd_ = -1;
         int status_ = 0;
+        bool trace_init_ = true;
         std::set<pid_t> process_;
         std::set<pid_t> stub_processes_;
     };
 
+    // KRILIKD exec gate (/dev/krilikd_exec_gate, opt-in kernel feature): when present the
+    // monitor learns of Zygote execs from the kernel instead of tracing init all boot.
+    class ExecGateHandler : public EventHandler {
+    public:
+        explicit ExecGateHandler(AppMonitor &monitor) : monitor_(monitor) {}
+        bool Init();
+        int GetFd() override { return fd_; }
+        void HandleEvent(EventLoop &loop, uint32_t) override;
+        ~ExecGateHandler() override;
+        bool command(const char *cmd);
+        void release(int pid);
+        void close_gate();
+        bool open() const { return fd_ >= 0; }
+
+    private:
+        AppMonitor &monitor_;
+        int fd_ = -1;
+    };
+
+    void on_gate_safemode();
+    void write_monitor_mode(const char *mode = nullptr);
     void set_tracing_state(TracingState state);
     void write_abi_status_section(std::string &status_text, const Status &daemon_status);
 
@@ -175,9 +201,11 @@ private:
     EventLoop event_loop_;
     SocketHandler socket_handler_;
     SigChldHandler ptrace_handler_;
+    ExecGateHandler gate_handler_;
     ZygoteAbiManager zygote_;
 
     // Private State
+    bool gate_mode_ = false;
     TracingState tracing_state_;
     std::string monitor_stop_reason_;
     std::string prop_path_;

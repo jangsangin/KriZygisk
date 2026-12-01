@@ -90,6 +90,8 @@ status() {
   desc=$(sed -n 's/^description=//p' "$WORK_DIR/module.prop" 2>/dev/null)
   [ -n "$desc" ] && echo "$desc"
   echo
+  mm=$(cat "$WORK_DIR/monitor_mode" 2>/dev/null)
+  [ -n "$mm" ] && echo "Zygote caught by: $mm"
   kh="$WORK_DIR/kernel_hiding.status"
   if [ -f "$kh" ]; then
     owner=$(value "$kh" unmount_owner)
@@ -131,7 +133,7 @@ export_report() {
   tmp="$DIAG/report-$stamp"
   rm -rf "$tmp" && mkdir -p "$tmp" || exit 1
   status > "$tmp/status.txt" 2>&1
-  for f in kernel_hiding.status crash_protection.status modules.status watcher.status safe-resetprop.status module.prop zn_modules_state; do
+  for f in kernel_hiding.status crash_protection.status modules.status watcher.status safe-resetprop.status module.prop zn_modules_state monitor_mode; do
     [ -f "$WORK_DIR/$f" ] && cp "$WORK_DIR/$f" "$tmp/" 2>/dev/null
   done
   grep -v '^exclude_apps=' "$WORK_DIR/config.prop" > "$tmp/config.prop" 2>/dev/null

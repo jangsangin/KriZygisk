@@ -366,13 +366,23 @@ size_t zkd_get_zn_plan(const char *process_name, size_t name_len, const char *pr
     size_t want = zkd_read_usize(fd);
     size_t count = 0, cap = 0;
     struct zkd_zn_plan_entry *plan = NULL;
+    // Same bound as zkd_read_modules: a corrupt or hostile count must not make the process
+    // spin (one receive and log line per claimed entry) or wait 3 s per entry on a stalled peer.
+    if (want > 4096) {
+        LOGE("GetZnPlan: implausible module count %zu", want);
+        want = 0;
+    }
     for (size_t i = 0; i < want; ++i) {
         char *lib_path = zkd_read_string(fd, NULL);
         uint8_t companion = zkd_read_u8(fd);
-        int memfd = zkd_recv_fd(fd);
+        bool desync = false;
+        int memfd = zkd_recv_fd_sync(fd, &desync);
         if (memfd < 0) {
             LOGE("GetZnPlan: failed to receive FD for module %s", lib_path ? lib_path : "");
             free(lib_path);
+            // An entry without an fd is skipped; after a short read or EOF the stream is out of
+            // sync and every later entry would be parsed from the wrong bytes.
+            if (desync) break;
             continue;
         }
         if (lib_path == NULL) lib_path = strdup("");

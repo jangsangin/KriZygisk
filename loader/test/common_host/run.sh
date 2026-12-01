@@ -67,6 +67,14 @@ if ! grep -q "daemon: \[conn\]$want_req" "$OUT/extra.txt" || ! grep -A1 '^== rep
     cat "$OUT/extra.txt"
     fail=1
 fi
+# GetZnPlan: an implausible count yields nothing at once; a short fd payload stops the parse.
+if ! grep -A3 '^== zn_plan_implausible_count$' "$OUT/extra.txt" | grep -q 'result: 0:$' \
+    || [ "$(sed -n '/^== zn_plan_desync$/,/^== /p' "$OUT/extra.txt" | grep -c 'failed to receive FD')" != 1 ] \
+    || ! sed -n '/^== zn_plan_desync$/,/^== /p' "$OUT/extra.txt" | grep -q 'result: 1: \[/m/one.so\]=file(one)'; then
+    echo "FAIL: GetZnPlan bounds / desync"
+    sed -n '/^== zn_plan_/,$p' "$OUT/extra.txt" | head -40
+    fail=1
+fi
 if ! diff -u "$OUT/old.txt" "$OUT/new.txt" > "$OUT/diff.txt"; then
     echo "FAIL: C transcript differs from the C++ reference ($BASE):"
     cat "$OUT/diff.txt"
@@ -87,5 +95,5 @@ if grep 'leaked fds:' "$OUT/new.txt" | grep -vq 'leaked fds: 0$'; then
     grep -B4 'leaked fds: [^0]' "$OUT/new.txt"
     fail=1
 fi
-[ "$fail" -eq 0 ] && echo "common_host: $scenarios scenarios, C == C++ ($BASE), ASan/UBSan clean; 2 new-request checks"
+[ "$fail" -eq 0 ] && echo "common_host: $scenarios scenarios, C == C++ ($BASE), ASan/UBSan clean; 4 new-request checks"
 exit "$fail"

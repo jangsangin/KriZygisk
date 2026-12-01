@@ -799,6 +799,22 @@ static void extra_scenarios() {
     scenario("report_module_loads_refused", {accept_(), expect(1 + 8 + 13 + 8), send_(u8(0)), end_()}, [] {
         return std::to_string(zkd_report_module_loads("system_server", nullptr, nullptr, 0));
     });
+    auto plan = [] {
+        auto p = zygiskd::GetZnPlan("com.example", "/system/bin/app_process64", 1);
+        std::string r = std::to_string(p.size()) + ":";
+        for (auto &e : p) r += " [" + e.lib_path + "]=" + describe_fd(e.lib_fd, false);
+        return r;
+    };
+    // A count no daemon sends: rejected at once instead of one receive (and log line) per entry.
+    scenario("zn_plan_implausible_count",
+             {accept_(), expect(1 + 8 + 11 + 8 + 25), send_(usize(1000000)), end_()}, plan);
+    // Entry 2's fd payload arrives short (1 of 4 bytes): the stream is out of sync, so parsing
+    // stops there instead of reading 998 more "entries" out of the wrong bytes.
+    scenario("zn_plan_desync",
+             {accept_(), expect(1 + 8 + 11 + 8 + 25),
+              send_(usize(1000) + str("/m/one.so") + u8(1)), sendfd(tagged_memfd("one")),
+              send_(str("/m/two.so") + u8(0) + std::string(1, '\x01')), end_()},
+             plan);
 }
 #endif
 

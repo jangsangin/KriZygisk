@@ -81,6 +81,7 @@ mod crash_guard;
 mod settings;
 mod dl;
 mod exclude;
+mod fdpass;
 mod kernel_hiding;
 mod mount;
 mod mountinfo;

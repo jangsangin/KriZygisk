@@ -79,7 +79,7 @@ static void close_attached_fds(struct msghdr *msg) {
 
 // Receives `cnt` descriptors into `cmsgbuf`; returns a pointer to them, or NULL (closing
 // whatever arrived) when the payload or the control header is not exactly what was expected.
-static void *recv_fds(int sockfd, char *cmsgbuf, size_t bufsz, int cnt) {
+static void *recv_fds(int sockfd, char *cmsgbuf, size_t bufsz, int cnt, bool *desync) {
     // The payload must match the size the daemon sends (sizeof(int) = 4 bytes).
     int dummy_data = 0;
     memset(cmsgbuf, 0, bufsz);
@@ -99,11 +99,12 @@ static void *recv_fds(int sockfd, char *cmsgbuf, size_t bufsz, int cnt) {
     };
 
     ssize_t rec = xrecvmsg(sockfd, &msg, MSG_WAITALL);
+    if (desync) *desync = rec != (ssize_t) sizeof(dummy_data);
 
     // --- IO failed or stream desync ---
     if (rec != (ssize_t) sizeof(dummy_data)) {
         PLOGE("recv_fds: IO failure. Read %zd bytes, expected %zu", rec, sizeof(dummy_data));
-        if (rec > 0) close_attached_fds(&msg);
+        if (rec >= 0) close_attached_fds(&msg);   // a 0-byte DGRAM can still carry fds
         return NULL;
     }
 
@@ -184,10 +185,12 @@ bool zkd_write_string(int fd, const char *str, size_t len) {
     return zkd_write_usize(fd, len) && len == zkd_xwrite(fd, str, len);
 }
 
-int zkd_recv_fd(int sockfd) {
+int zkd_recv_fd(int sockfd) { return zkd_recv_fd_sync(sockfd, NULL); }
+
+int zkd_recv_fd_sync(int sockfd, bool *desync) {
     char cmsgbuf[CMSG_SPACE(sizeof(int))];
 
-    void *data = recv_fds(sockfd, cmsgbuf, sizeof(cmsgbuf), 1);
+    void *data = recv_fds(sockfd, cmsgbuf, sizeof(cmsgbuf), 1, desync);
     if (data == NULL) return -1;
 
     int result = -1;

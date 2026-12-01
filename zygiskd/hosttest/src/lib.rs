@@ -15,6 +15,8 @@ pub mod settings;
 pub mod mountinfo;
 #[path = "../../src/pool.rs"]
 pub mod pool;
+#[path = "../../src/fdpass.rs"]
+pub mod fdpass;
 
 #[cfg(test)]
 mod tests;
@@ -28,3 +30,5 @@ mod settings_tests;
 mod pool_tests;
 #[cfg(test)]
 mod mountinfo_tests;
+#[cfg(test)]
+mod fdpass_tests;

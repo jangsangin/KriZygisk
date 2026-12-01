@@ -9,7 +9,7 @@
 
 use anyhow::Result;
 use rustix::net::{
-    AddressFamily, SendFlags, SocketAddrUnix, SocketType, bind, connect, listen, sendto, socket,
+    AddressFamily, SendFlags, SocketAddrUnix, SocketFlags, SocketType, bind, connect, listen, sendto, socket_with,
 };
 use rustix::thread as rustix_thread;
 use std::ffi::{CString, c_char};
@@ -205,7 +205,8 @@ pub fn set_selinux_label(path: &str, label: &str) -> std::io::Result<()> {
 pub fn unix_listener_from_path(path: &str) -> Result<UnixListener> {
     let _ = fs::remove_file(path);
     let addr = SocketAddrUnix::new(path)?;
-    let socket = socket(AddressFamily::UNIX, SocketType::STREAM, None)?;
+    // CLOEXEC: companions are started with fork+exec and must not inherit the daemon listener.
+    let socket = socket_with(AddressFamily::UNIX, SocketType::STREAM, SocketFlags::CLOEXEC, None)?;
     bind(&socket, &addr)?;
     listen(&socket, 128)?;
     // Label the socket with the AOSP built-in zygote_socket type so zygote and
@@ -228,7 +229,7 @@ pub fn unix_listener_from_path(path: &str) -> Result<UnixListener> {
 pub fn unix_datagram_sendto(path: &str, buf: &[u8]) -> Result<()> {
     let _ = set_socket_create_context(&get_current_attr().unwrap_or_default());
     let addr = SocketAddrUnix::new(path.as_bytes())?;
-    let socket = socket(AddressFamily::UNIX, SocketType::DGRAM, None)?;
+    let socket = socket_with(AddressFamily::UNIX, SocketType::DGRAM, SocketFlags::CLOEXEC, None)?;
     connect(&socket, &addr)?;
     let res = sendto(socket, buf, SendFlags::empty(), &addr);
     let _ = set_socket_create_context("");
@@ -258,94 +259,7 @@ pub fn is_socket_alive(stream: &UnixStream) -> bool {
     }
 }
 
-/// Receives a single file descriptor accompanied by a 1-byte payload via `SCM_RIGHTS`,
-/// setting `FD_CLOEXEC` atomically. Works on both `SOCK_STREAM` and `SOCK_DGRAM` Unix sockets.
-pub fn recv_fd_cloexec(sockfd: RawFd) -> std::io::Result<OwnedFd> {
-    let mut dummy: u8 = 0;
-    let mut iov = libc::iovec {
-        iov_base: &mut dummy as *mut u8 as *mut libc::c_void,
-        iov_len: 1,
-    };
-    #[repr(C)]
-    union ControlBuf {
-        _align: libc::cmsghdr,
-        buf: [u8; 64],
-    }
-    let cmsg_space = unsafe { libc::CMSG_SPACE(std::mem::size_of::<RawFd>() as u32) as usize };
-    assert!(cmsg_space <= 64);
-    let mut control = ControlBuf { buf: [0u8; 64] };
-    let mut msg: libc::msghdr = unsafe { std::mem::zeroed() };
-    msg.msg_iov = &mut iov;
-    msg.msg_iovlen = 1;
-    msg.msg_control = unsafe { control.buf.as_mut_ptr() as *mut libc::c_void };
-    msg.msg_controllen = cmsg_space as _;
-
-    let n = loop {
-        let ret = unsafe { libc::recvmsg(sockfd, &mut msg, libc::MSG_CMSG_CLOEXEC) };
-        if ret < 0 {
-            let err = std::io::Error::last_os_error();
-            if err.raw_os_error() == Some(libc::EINTR) {
-                continue;
-            }
-            return Err(err);
-        }
-        break ret;
-    };
-
-    if n == 0 {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::UnexpectedEof,
-            "peer closed socket while receiving fd",
-        ));
-    }
-
-    let mut received: Option<OwnedFd> = None;
-    let mut overflow = false;
-    unsafe {
-        let mut cmsg = libc::CMSG_FIRSTHDR(&msg);
-        while !cmsg.is_null() {
-            if (*cmsg).cmsg_level == libc::SOL_SOCKET && (*cmsg).cmsg_type == libc::SCM_RIGHTS {
-                let hdr_len = libc::CMSG_LEN(0) as usize;
-                let total_len = (*cmsg).cmsg_len as usize;
-                if total_len >= hdr_len {
-                    let nfds = (total_len - hdr_len) / std::mem::size_of::<RawFd>();
-                    let data = libc::CMSG_DATA(cmsg);
-                    for i in 0..nfds {
-                        let mut fd: RawFd = -1;
-                        std::ptr::copy_nonoverlapping(
-                            data.add(i * std::mem::size_of::<RawFd>()),
-                            &mut fd as *mut RawFd as *mut u8,
-                            std::mem::size_of::<RawFd>(),
-                        );
-                        if fd >= 0 {
-                            if received.is_none() {
-                                received = Some(OwnedFd::from_raw_fd(fd));
-                            } else {
-                                overflow = true;
-                                libc::close(fd);
-                            }
-                        }
-                    }
-                }
-            }
-            cmsg = libc::CMSG_NXTHDR(&msg, cmsg);
-        }
-    }
-
-    if (msg.msg_flags & libc::MSG_CTRUNC) != 0 || overflow {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            "control message truncated or contained extra fds",
-        ));
-    }
-
-    received.ok_or_else(|| {
-        std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            "no SCM_RIGHTS file descriptor attached",
-        )
-    })
-}
+pub use crate::fdpass::recv_fd_cloexec;
 
 // --- FFI for Android System APIs ---
 unsafe extern "C" {

@@ -291,3 +291,11 @@ fn inotify_wakes_on_new_file() {
     crash_guard::wait_events(&fd).unwrap();
     h.join().unwrap();
 }
+
+#[test]
+fn uptime_whole_seconds() {
+    assert_eq!(crash_guard::parse_uptime_secs("12345.67 54321.00\n"), Some(12345));
+    assert_eq!(crash_guard::parse_uptime_secs("7 1"), Some(7));
+    assert_eq!(crash_guard::parse_uptime_secs(""), None);
+    assert_eq!(crash_guard::parse_uptime_secs("x.5 1"), None);
+}

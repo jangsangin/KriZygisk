@@ -97,3 +97,33 @@ pub fn modules_status_text(process: &str, results: &[(String, LoadResult)], susp
     }
     out
 }
+
+/// A JSON string literal (quotes, backslashes and control characters escaped).
+pub fn json_str(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// One `modules_list` entry, keys in the order serde_json used to write them.
+pub fn module_json(name: &str, kind: &str, target: &str, companion: bool) -> String {
+    format!(
+        "{{\"companion\":{},\"name\":{},\"target\":{},\"type\":{}}}",
+        companion,
+        json_str(name),
+        json_str(target),
+        json_str(kind)
+    )
+}

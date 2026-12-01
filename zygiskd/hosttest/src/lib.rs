@@ -11,6 +11,8 @@ pub mod kernel_hiding;
 pub mod crash_guard;
 #[path = "../../src/settings.rs"]
 pub mod settings;
+#[path = "../../src/pool.rs"]
+pub mod pool;
 
 #[cfg(test)]
 mod tests;
@@ -20,3 +22,5 @@ mod kernel_hiding_tests;
 mod crash_guard_tests;
 #[cfg(test)]
 mod settings_tests;
+#[cfg(test)]
+mod pool_tests;

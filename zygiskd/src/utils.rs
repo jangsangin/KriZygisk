@@ -15,7 +15,6 @@ use rustix::thread as rustix_thread;
 use std::ffi::{CString, c_char};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::process::Command;
 use std::{
     fs,
     io::{Read, Write},
@@ -184,6 +183,24 @@ pub fn peer_uid(stream: &UnixStream) -> Option<u32> {
     peer_cred(stream).map(|cred| cred.uid)
 }
 
+/// Writes a file's SELinux label (the `security.selinux` xattr, NUL-terminated as libselinux
+/// writes it). Does not follow a final symlink.
+pub fn set_selinux_label(path: &str, label: &str) -> std::io::Result<()> {
+    let p = std::ffi::CString::new(path).map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
+    let mut value = label.as_bytes().to_vec();
+    value.push(0);
+    let rc = unsafe {
+        libc::lsetxattr(
+            p.as_ptr(),
+            c"security.selinux".as_ptr(),
+            value.as_ptr() as *const libc::c_void,
+            value.len(),
+            0,
+        )
+    };
+    if rc == 0 { Ok(()) } else { Err(std::io::Error::last_os_error()) }
+}
+
 /// Creates a `UnixListener` bound to a given path, handling file cleanup and SELinux contexts.
 pub fn unix_listener_from_path(path: &str) -> Result<UnixListener> {
     let _ = fs::remove_file(path);
@@ -193,26 +210,16 @@ pub fn unix_listener_from_path(path: &str) -> Result<UnixListener> {
     listen(&socket, 128)?;
     // Label the socket with the AOSP built-in zygote_socket type so zygote and
     // system_server may connect on enforcing-SELinux devices without declaring a custom type.
-    match Command::new("chcon")
-        .arg("u:object_r:zygote_socket:s0")
-        .arg(path)
-        .status()
-    {
-        Ok(status) if !status.success() => {
-            log::warn!("chcon on {} exited with {}", path, status);
-        }
-        Err(e) => {
-            log::warn!("failed to run chcon on {}: {}", path, e);
-        }
-        Ok(_) => {}
+    // Set directly (what chcon does), without starting a process for it.
+    if let Err(e) = set_selinux_label(path, "u:object_r:zygote_socket:s0") {
+        log::warn!("labelling {} as zygote_socket failed: {}", path, e);
     }
     // Open by DAC, so a late-injected system_server can reach the socket as uid 1000.
     // This is not the gate: access is controlled by the `0550 system:system` parent
     // directory, the `zygote_socket` label above on an enforcing device, and the
     // per-action SO_PEERCRED checks in `handle_connection`.
-    let chmod_status = Command::new("chmod").arg("777").arg(path).status()?;
-    if !chmod_status.success() {
-        log::warn!("chmod 777 on {} exited with {}", path, chmod_status);
+    if let Err(e) = fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(0o777)) {
+        log::warn!("chmod 777 on {} failed: {}", path, e);
     }
     Ok(UnixListener::from(socket))
 }

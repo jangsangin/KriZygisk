@@ -14,10 +14,9 @@ use crate::config_watch::{self, WatchStatus};
 use crate::{cache_guard, crash_guard, exclude, kernel_hiding, settings};
 use crate::mount::{MountNamespace, MountNamespaceManager};
 use crate::utils::{self, UnixStreamExt};
-use crate::{lp_select, root_impl};
+use crate::{lp_select, pool, root_impl};
 use anyhow::{Context as AnyhowContext, Result, bail};
 use log::{debug, error, info, trace, warn};
-use serde_json;
 use passfd::FdPassingExt;
 use std::collections::HashMap;
 use std::fs;
@@ -38,7 +37,11 @@ use std::{
 };
 
 const AID_SYSTEM: u32 = 1000;
+/// Workers kept when idle (they block with no timeout), and the most a burst may use.
+const WORKER_POOL_MIN: usize = 2;
 const WORKER_POOL_SIZE: usize = 16;
+/// An extra worker leaves after this long without work.
+const WORKER_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 const WORKER_QUEUE_CAPACITY: usize = 128;
 const IPC_IO_TIMEOUT: Duration = Duration::from_secs(3);
 const COMPANION_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -353,31 +356,21 @@ pub fn main(tmp_path: Option<&str>, self_exe: PathBuf) -> Result<()> {
         spawn_crash_guard(Arc::clone(&context), crash_state);
     }
 
-    // Bounded worker pool so a stalled client can never block accept() and bursts
-    // never exhaust thread limits or panic on thread::spawn.
-    let (tx, rx) = mpsc::sync_channel::<UnixStream>(WORKER_QUEUE_CAPACITY);
-    let rx = Arc::new(Mutex::new(rx));
-    for i in 0..WORKER_POOL_SIZE {
-        let worker_rx = Arc::clone(&rx);
-        let worker_ctx = Arc::clone(&context);
-        if let Err(e) = thread::Builder::new()
-            .name(format!("zygiskd-worker-{}", i))
-            .spawn(move || loop {
-                let stream = {
-                    let guard = worker_rx.lock().unwrap();
-                    match guard.recv() {
-                        Ok(s) => s,
-                        Err(_) => break,
-                    }
-                };
-                if let Err(e) = handle_connection(stream, &worker_ctx) {
-                    warn!("Error handling connection: {:?}", e);
-                }
-            })
-        {
-            warn!("Failed to spawn worker thread {}: {}", i, e);
-        }
-    }
+    // Bounded, elastic worker pool (pool.rs): a stalled client can never block accept(),
+    // bursts never exhaust thread limits, and an idle daemon keeps only two parked workers.
+    let worker_ctx = Arc::clone(&context);
+    let workers = pool::Pool::new(
+        "zygiskd-worker",
+        WORKER_POOL_MIN,
+        WORKER_POOL_SIZE,
+        WORKER_QUEUE_CAPACITY,
+        WORKER_IDLE_TIMEOUT,
+        move |stream: UnixStream| {
+            if let Err(e) = handle_connection(stream, &worker_ctx) {
+                warn!("Error handling connection: {:?}", e);
+            }
+        },
+    );
 
     info!("Daemon listening on {}", DAEMON_SOCKET_PATH.get().unwrap());
 
@@ -385,8 +378,8 @@ pub fn main(tmp_path: Option<&str>, self_exe: PathBuf) -> Result<()> {
     for stream in listener.incoming() {
         match stream {
             Ok(stream) => {
-                if let Err(e) = tx.try_send(stream) {
-                    warn!("Worker queue saturated, dropping incoming connection: {}", e);
+                if workers.submit(stream).is_err() {
+                    warn!("Worker queue saturated, dropping incoming connection");
                 }
             }
             Err(e) => {
@@ -614,19 +607,14 @@ fn initialize_globals(tmp_path: Option<&str>, self_exe: PathBuf) -> Result<()> {
     Ok(())
 }
 
+/// The kernel release (`uname -r`), read with the uname() call instead of running uname.
 fn get_kernel_version() -> String {
-    Command::new("/system/bin/uname")
-        .arg("-r")
-        .output()
-        .ok()
-        .and_then(|output| {
-            if output.status.success() {
-                String::from_utf8(output.stdout).ok()
-            } else {
-                None
-            }
-        })
-        .map(|s| s.trim().to_string())
+    let mut u: libc::utsname = unsafe { std::mem::zeroed() };
+    if unsafe { libc::uname(&mut u) } != 0 {
+        return "Unknown".to_string();
+    }
+    let raw: Vec<u8> = u.release.iter().take_while(|&&c| c != 0).map(|&c| c as u8).collect();
+    String::from_utf8(raw).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
         .unwrap_or_else(|| "Unknown".to_string())
 }
 
@@ -651,12 +639,7 @@ fn send_startup_info(modules: &[Module]) -> Result<()> {
             
             let mut module_entries = Vec::new();
             for m in modules {
-                module_entries.push(serde_json::json!({
-                    "name": m.name,
-                    "type": "zygisk",
-                    "target": "zygote",
-                    "companion": false
-                }));
+                module_entries.push(settings::module_json(&m.name, "zygisk", "zygote", false));
             }
 
             // Scan for Zygisk Next modules (zn_modules.txt)
@@ -680,18 +663,13 @@ fn send_startup_info(modules: &[Module]) -> Result<()> {
                                 }
                             }
                         }
-                        module_entries.push(serde_json::json!({
-                            "name": name,
-                            "type": "next",
-                            "target": if targets.is_empty() { "unknown".to_string() } else { targets.join(", ") },
-                            "companion": has_companion
-                        }));
+                        let target = if targets.is_empty() { "unknown".to_string() } else { targets.join(", ") };
+                        module_entries.push(settings::module_json(&name, "next", &target, has_companion));
                     }
                 }
             }
 
-            let modules_json =
-                serde_json::to_string(&module_entries).unwrap_or_else(|_| "[]".to_string());
+            let modules_json = format!("[{}]", module_entries.join(","));
             format!(
                 "root_implementation={:?}\nmodules_count={}\nmodules_list={}\ndevice_kernel={}\ndevice_sdk={}\ndevice_abi={}",
                 root_impl::get(),

@@ -350,11 +350,18 @@ pub fn read_boot_id() -> String {
         .unwrap_or_default()
 }
 
-/// Seconds since the epoch at which this boot started (now minus uptime).
+/// Seconds since the epoch at which this boot started (now minus uptime). Whole seconds
+/// only: integer parsing keeps the float parser out of the binary.
 pub fn boot_epoch() -> Option<u64> {
-    let up: f64 = fs::read_to_string("/proc/uptime").ok()?.split_whitespace().next()?.parse().ok()?;
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs_f64();
-    Some((now - up).max(0.0) as u64)
+    let up = parse_uptime_secs(&fs::read_to_string("/proc/uptime").ok()?)?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
+    Some(now.saturating_sub(up))
+}
+
+/// The whole seconds of /proc/uptime's first field ("12345.67 ...").
+pub fn parse_uptime_secs(text: &str) -> Option<u64> {
+    let first = text.split_whitespace().next()?;
+    first.split('.').next()?.parse().ok()
 }
 
 // ---------------------------------------------------------------------------------------

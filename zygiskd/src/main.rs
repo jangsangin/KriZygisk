@@ -83,6 +83,7 @@ mod dl;
 mod exclude;
 mod kernel_hiding;
 mod mount;
+mod pool;
 mod root_impl;
 mod utils;
 mod zn_companion;

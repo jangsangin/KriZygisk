@@ -80,6 +80,7 @@ listOf("Debug", "Release").forEach { variantCap ->
                     "RUSTFLAGS" to listOf(
                         "-Zunstable-options",
                         "-Cpanic=immediate-abort",
+                        "-Zlocation-detail=none",
                         "-C force-unwind-tables=no",
                         "-C link-arg=-Wl,--gc-sections",
                         "-C link-arg=-Wl,--icf=safe",

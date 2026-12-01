@@ -43,3 +43,17 @@ fn modules_status_text_is_sanitized() {
         "schema=1\nreporter=app\nmodule=modA|loaded\nmodule=badmodulexloaded|no_entry\nmodule=crashy|suspended\n"
     );
 }
+
+#[test]
+fn module_json_matches_the_old_serde_output() {
+    // serde_json wrote map keys sorted (BTreeMap): companion, name, target, type.
+    assert_eq!(
+        settings::module_json("LSPosed", "zygisk", "zygote", false),
+        r#"{"companion":false,"name":"LSPosed","target":"zygote","type":"zygisk"}"#
+    );
+    assert_eq!(
+        settings::module_json("zn \"q\"\\x", "next", "name=zygote64, path=/system/bin/x", true),
+        r#"{"companion":true,"name":"zn \"q\"\\x","target":"name=zygote64, path=/system/bin/x","type":"next"}"#
+    );
+    assert_eq!(settings::json_str("a\nb\tc\u{1}d\u{7f}é"), "\"a\\nb\\tc\\u0001d\u{7f}é\"");
+}

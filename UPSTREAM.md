@@ -161,6 +161,14 @@ upstream authors.
    to arm/disarm; the kernel's safe mode makes the monitor fall back to tracing init.
    `exec_gate=off` disables it. `monitor_mode` records the mode.
 
+17. **Lighter daemon, round two.** No float parsing (`/proc/uptime` read as whole seconds), no
+   `serde_json` (the one `modules_list` array is written by hand, same bytes; host-tested), no
+   helper processes at start (`uname()`, `lsetxattr()` and `chmod()` instead of running `uname`,
+   `chcon` and `chmod`), `-Zlocation-detail=none` for release (panics abort anyway). arm64
+   `zygiskd` 272,776 -> 246,392 bytes. The connection workers are an elastic pool
+   (`zygiskd/src/pool.rs`): two block with no timeout when idle, up to sixteen under a burst,
+   extras leave after 30 s idle (host tests: growth, bound, shrink, full queue).
+
 ## Credits
 
 NeoZygisk — JingMatrix and contributors. NyaZygisk — NkBe and contributors. KriZygisk adds the

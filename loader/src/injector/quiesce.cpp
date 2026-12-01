@@ -1,0 +1,250 @@
+#include "quiesce.hpp"
+
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/futex.h>
+#include <pthread.h>
+#include <signal.h>
+#include <stdlib.h>
+#include <sys/syscall.h>
+#include <time.h>
+#include <ucontext.h>
+#include <unistd.h>
+
+#include "logging.hpp"
+
+namespace quiesce {
+namespace {
+
+constexpr int kMaxThreads = 256;
+
+pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
+int g_sig = 0;                  // chosen once, handler kept installed
+int g_active = 0;               // a freeze is collecting answers
+int g_gen = 0;                  // bumped to release held threads (futex word)
+int g_arrived = 0;
+int g_departed = 0;
+uintptr_t g_pcs[kMaxThreads];
+thread_local void *t_target = nullptr;
+
+int64_t now_ms() {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return static_cast<int64_t>(ts.tv_sec) * 1000 + ts.tv_nsec / 1000000;
+}
+
+void sleep_us(long us) {
+    struct timespec ts = {0, us * 1000};
+    nanosleep(&ts, nullptr);
+}
+
+uintptr_t context_pc(void *ucv) {
+    auto *uc = static_cast<ucontext_t *>(ucv);
+#if defined(__aarch64__)
+    return static_cast<uintptr_t>(uc->uc_mcontext.pc);
+#elif defined(__arm__)
+    return static_cast<uintptr_t>(uc->uc_mcontext.arm_pc);
+#elif defined(__x86_64__)
+    return static_cast<uintptr_t>(uc->uc_mcontext.gregs[REG_RIP]);
+#elif defined(__i386__)
+    return static_cast<uintptr_t>(uc->uc_mcontext.gregs[REG_EIP]);
+#elif defined(__riscv)
+    return static_cast<uintptr_t>(uc->uc_mcontext.__gregs[0]);
+#else
+    (void) uc;
+    return 0;
+#endif
+}
+
+// Async-signal-safe: atomics, clock_gettime and futex only.
+void on_signal(int, siginfo_t *, void *uc) {
+    int saved = errno;
+    if (__atomic_load_n(&g_active, __ATOMIC_ACQUIRE) == 0) {
+        errno = saved;  // late signal from an abandoned freeze: nothing to do
+        return;
+    }
+    const int gen = __atomic_load_n(&g_gen, __ATOMIC_ACQUIRE);
+    const int idx = __atomic_fetch_add(&g_arrived, 1, __ATOMIC_ACQ_REL);
+    if (idx < kMaxThreads) __atomic_store_n(&g_pcs[idx], context_pc(uc), __ATOMIC_RELEASE);
+    const int64_t until = now_ms() + kMaxHoldMs;
+    while (__atomic_load_n(&g_gen, __ATOMIC_ACQUIRE) == gen) {
+        int64_t left = until - now_ms();
+        if (left <= 0) break;  // never hold a thread for long, whatever the freezer does
+        struct timespec ts = {0, static_cast<long>(left > 10 ? 10 : left) * 1000000L};
+        syscall(SYS_futex, &g_gen, FUTEX_WAIT_PRIVATE, gen, &ts, nullptr, 0);
+    }
+    __atomic_fetch_add(&g_departed, 1, __ATOMIC_ACQ_REL);
+    errno = saved;
+}
+
+// Picks a real-time signal nobody handles and installs the handler for good.
+bool ensure_handler() {
+    if (g_sig != 0) return true;
+    for (int sig = SIGRTMAX; sig >= SIGRTMAX - 7 && sig > SIGRTMIN; sig--) {
+        struct sigaction old = {};
+        if (sigaction(sig, nullptr, &old) != 0) continue;
+        if ((old.sa_flags & SA_SIGINFO) || old.sa_handler != SIG_DFL) continue;
+        struct sigaction sa = {};
+        sa.sa_sigaction = on_signal;
+        sa.sa_flags = SA_SIGINFO | SA_RESTART | SA_ONSTACK;
+        sigfillset(&sa.sa_mask);
+        if (sigaction(sig, &sa, nullptr) == 0) {
+            g_sig = sig;
+            return true;
+        }
+    }
+    return false;
+}
+
+struct linux_dirent64_hdr {
+    uint64_t d_ino;
+    int64_t d_off;
+    unsigned short d_reclen;
+    unsigned char d_type;
+    char d_name[];
+};
+
+// Other threads of this process; false if there are too many to track. Uses getdents64 on
+// a stack buffer: no allocation, so it is safe while other threads are held (one of them
+// may hold the allocator lock).
+bool list_threads(pid_t self, pid_t *out, int *count) {
+    *count = 0;
+    int fd = open("/proc/self/task", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (fd < 0) return false;
+    alignas(8) char buf[4096];
+    bool ok = true;
+    for (;;) {
+        long n = syscall(SYS_getdents64, fd, buf, sizeof(buf));
+        if (n <= 0) {
+            ok = ok && n == 0;
+            break;
+        }
+        for (long off = 0; off < n;) {
+            auto *e = reinterpret_cast<linux_dirent64_hdr *>(buf + off);
+            off += e->d_reclen;
+            pid_t tid = 0;
+            const char *p = e->d_name;
+            if (*p < '0' || *p > '9') continue;
+            for (; *p >= '0' && *p <= '9'; p++) tid = tid * 10 + (*p - '0');
+            if (tid == self || tid <= 0) continue;
+            if (*count >= kMaxThreads) {
+                ok = false;
+                break;
+            }
+            out[(*count)++] = tid;
+        }
+        if (!ok) break;
+    }
+    close(fd);
+    return ok;
+}
+
+void release_and_wait() {
+    __atomic_fetch_add(&g_gen, 1, __ATOMIC_ACQ_REL);
+    syscall(SYS_futex, &g_gen, FUTEX_WAKE_PRIVATE, INT32_MAX, nullptr, nullptr, 0);
+    const int64_t until = now_ms() + 100;
+    while (__atomic_load_n(&g_departed, __ATOMIC_ACQUIRE) <
+               __atomic_load_n(&g_arrived, __ATOMIC_ACQUIRE) &&
+           now_ms() < until) {
+        sleep_us(50);
+    }
+}
+
+}  // namespace
+
+Freeze::Freeze(uintptr_t lo, uintptr_t hi) {
+    pthread_mutex_lock(&g_lock);
+    locked_ = true;
+    const pid_t self = static_cast<pid_t>(syscall(SYS_gettid));
+    static pid_t tids[kMaxThreads];
+    int n = 0;
+    if (!list_threads(self, tids, &n)) {
+        LOGW("quiesce: too many threads, patching without it");
+        return;
+    }
+    if (n == 0) {
+        held_ = true;  // nothing else can run here
+        return;
+    }
+    if (!ensure_handler()) {
+        LOGW("quiesce: no free real-time signal, patching without it");
+        return;
+    }
+    const pid_t pid = getpid();
+    for (int attempt = 0; attempt < kAttempts; attempt++) {
+        attempts_ = attempt + 1;
+        __atomic_store_n(&g_arrived, 0, __ATOMIC_RELEASE);
+        __atomic_store_n(&g_departed, 0, __ATOMIC_RELEASE);
+        __atomic_store_n(&g_active, 1, __ATOMIC_RELEASE);
+        int sent = 0;
+        for (int i = 0; i < n; i++) {
+            if (syscall(SYS_tgkill, pid, tids[i], g_sig) == 0) sent++;
+        }
+        const int64_t until = now_ms() + kAnswerTimeoutMs;
+        while (__atomic_load_n(&g_arrived, __ATOMIC_ACQUIRE) < sent && now_ms() < until) {
+            sleep_us(50);
+        }
+        int arrived = __atomic_load_n(&g_arrived, __ATOMIC_ACQUIRE);
+        if (arrived < sent) {
+            // Threads that exited after being listed never answer: count the live ones.
+            static pid_t live[kMaxThreads];
+            int alive = 0;
+            if (list_threads(self, live, &alive) && alive <= arrived) sent = arrived;
+        }
+        if (arrived < sent) {
+            // A thread blocks the signal or died meanwhile: give up, patch as before.
+            __atomic_store_n(&g_active, 0, __ATOMIC_RELEASE);
+            release_and_wait();
+            LOGW("quiesce: %d of %d threads answered, patching without it", arrived, sent);
+            return;
+        }
+        bool inside = false;
+        for (int i = 0; i < arrived && i < kMaxThreads; i++) {
+            uintptr_t pc = __atomic_load_n(&g_pcs[i], __ATOMIC_ACQUIRE);
+            if (pc >= lo && pc < hi) inside = true;
+        }
+        if (!inside) {
+            threads_ = arrived;
+            held_ = true;
+            return;  // held until the destructor
+        }
+        __atomic_store_n(&g_active, 0, __ATOMIC_RELEASE);
+        release_and_wait();
+        sleep_us(1000);  // let the thread leave the range
+    }
+    LOGW("quiesce: a thread stayed inside the patch range, patching without it");
+}
+
+Freeze::~Freeze() {
+    if (held_ && threads_ > 0) {
+        __atomic_store_n(&g_active, 0, __ATOMIC_RELEASE);
+        release_and_wait();
+    }
+    if (locked_) pthread_mutex_unlock(&g_lock);
+}
+
+ScopedTarget::ScopedTarget(void *target) { t_target = target; }
+ScopedTarget::~ScopedTarget() { t_target = nullptr; }
+
+bool is_target(void *address) {
+    if (t_target == nullptr || address == nullptr) return false;
+    auto a = reinterpret_cast<uintptr_t>(address);
+    // Thumb targets carry bit 0; the patch starts at the even address.
+    auto t = reinterpret_cast<uintptr_t>(t_target) & ~static_cast<uintptr_t>(1);
+    return a >= t && a < t + 64;
+}
+
+}  // namespace quiesce
+
+// Dobby's single write to live code. Linked with -Wl,--wrap=DobbyCodePatch (zygisk target,
+// Dobby ABIs only): the hooked function's patch is written while other threads are held
+// outside it; every other call goes straight through.
+#if !defined(__riscv) && !defined(QUIESCE_NO_DOBBY_WRAP)
+extern "C" int __real_DobbyCodePatch(void *address, uint8_t *buffer, uint32_t buffer_size);
+extern "C" int __wrap_DobbyCodePatch(void *address, uint8_t *buffer, uint32_t buffer_size) {
+    if (!quiesce::is_target(address)) return __real_DobbyCodePatch(address, buffer, buffer_size);
+    auto lo = reinterpret_cast<uintptr_t>(address);
+    quiesce::Freeze freeze(lo, lo + buffer_size);
+    return __real_DobbyCodePatch(address, buffer, buffer_size);
+}
+#endif

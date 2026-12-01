@@ -1,0 +1,58 @@
+// Holds the other threads of this process away from a code range while it is patched.
+//
+// An inline hook rewrites the first instructions of a function. A thread executing those
+// bytes at that moment can run a half-written instruction sequence. Before Dobby writes the
+// patch (its only write to live code), Freeze signals every other thread, each one records
+// its PC in the handler and waits there; if any PC is inside the patched range, the threads
+// are let go and the attempt is retried. The patch is written only while no thread can be in
+// it. Single-threaded processes (the usual case at module load) skip all of this.
+//
+// Fail-safe: when a thread does not answer in time (for example it blocks the signal) or a
+// free signal cannot be found, Freeze holds nothing and the caller patches as before. The
+// handler stays installed once used, so a signal still pending in some thread can never fall
+// to the default action. Held threads release themselves after kMaxHoldMs whatever happens.
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+namespace quiesce {
+
+constexpr int kAnswerTimeoutMs = 50;
+constexpr int kMaxHoldMs = 1000;
+constexpr int kAttempts = 5;
+
+class Freeze {
+public:
+    Freeze(uintptr_t lo, uintptr_t hi);
+    ~Freeze();
+    Freeze(const Freeze &) = delete;
+    Freeze &operator=(const Freeze &) = delete;
+
+    // True when every other thread is held outside [lo, hi), or when there are none.
+    bool held() const { return held_; }
+    // Threads held (0 when the process has only this thread).
+    int threads() const { return threads_; }
+    // Attempts made (a thread was inside the range on each retry).
+    int attempts() const { return attempts_; }
+
+private:
+    bool held_ = false;
+    bool locked_ = false;
+    int threads_ = 0;
+    int attempts_ = 0;
+};
+
+// Patch target for the current thread: DobbyCodePatch calls on [target, target + 64) are
+// quiesced. Set around DobbyHook/DobbyDestroy only; other DobbyCodePatch calls (fresh
+// trampoline memory nobody executes yet) stay plain.
+class ScopedTarget {
+public:
+    explicit ScopedTarget(void *target);
+    ~ScopedTarget();
+};
+
+// Whether `address` is the current thread's ScopedTarget.
+bool is_target(void *address);
+
+}  // namespace quiesce

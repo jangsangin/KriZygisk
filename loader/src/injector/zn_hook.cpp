@@ -29,6 +29,8 @@
 #endif
 
 #include <lsplt.hpp>
+
+#include "quiesce.hpp"
 // LSPlt's ELF reader: the slot set LSPlt itself would patch for a symbol.
 #include "../external/lsplt/lsplt/src/main/jni/elf_util.hpp"
 
@@ -84,6 +86,18 @@ extern "C" void bytehookHookedCallback(bytehook_stub_t stub, int status_code,
     }
 }
 #endif
+
+// Dobby writes live code only in DobbyCodePatch; marking the target lets the wrapped
+// DobbyCodePatch (quiesce.cpp) hold the other threads outside it while the bytes change.
+static int dobby_hook_quiesced(void* target, dobby_dummy_func_t replace, dobby_dummy_func_t* orig) {
+    quiesce::ScopedTarget scope(target);
+    return DobbyHook(target, replace, orig);
+}
+
+static int dobby_destroy_quiesced(void* target) {
+    quiesce::ScopedTarget scope(target);
+    return DobbyDestroy(target);
+}
 
 // ---------------------------------------------------------------------------
 // Paired RX / RW Tail-Jump Stub Pool
@@ -1110,7 +1124,7 @@ bool inlineHook(void* target, void* addr, void** original) {
     StubSlot next_slot = StubPool::alloc(nullptr);
     if (!head_slot || !next_slot) {
         LOGW("ZN inlineHook %p: stub pool unavailable, falling back to direct hook", target);
-        return DobbyHook(target, reinterpret_cast<dobby_dummy_func_t>(addr),
+        return dobby_hook_quiesced(target, reinterpret_cast<dobby_dummy_func_t>(addr),
                          reinterpret_cast<dobby_dummy_func_t*>(original)) == RT_SUCCESS;
     }
 
@@ -1119,7 +1133,7 @@ bool inlineHook(void* target, void* addr, void** original) {
     if (original != nullptr) {
         *original = next_slot.code;
     }
-    if (DobbyHook(target, reinterpret_cast<dobby_dummy_func_t>(head_slot.code),
+    if (dobby_hook_quiesced(target, reinterpret_cast<dobby_dummy_func_t>(head_slot.code),
                   reinterpret_cast<dobby_dummy_func_t*>(next_slot.data)) != RT_SUCCESS) {
         if (original != nullptr) *original = nullptr;
         LOGE("ZN inlineHook %p: underlying inline hook failed", target);
@@ -1146,13 +1160,13 @@ bool inlineUnhook(void* target, void* caller_addr) {
 
     auto it = g_inline_chains.find(key);
     if (it == g_inline_chains.end()) {
-        return DobbyDestroy(target) == RT_SUCCESS;
+        return dobby_destroy_quiesced(target) == RT_SUCCESS;
     }
 
     InlineChain& chain = it->second;
     if (chain.nodes.empty()) {
         g_inline_chains.erase(it);
-        return DobbyDestroy(target) == RT_SUCCESS;
+        return dobby_destroy_quiesced(target) == RT_SUCCESS;
     }
 
     size_t remove_idx = 0;
@@ -1174,7 +1188,7 @@ bool inlineUnhook(void* target, void* caller_addr) {
         __atomic_store_n(chain.head_slot.data, chain.real_orig, __ATOMIC_RELEASE);
         void* raw_target = chain.raw_target;
         g_inline_chains.erase(it);
-        bool ok = DobbyDestroy(raw_target) == RT_SUCCESS;
+        bool ok = dobby_destroy_quiesced(raw_target) == RT_SUCCESS;
         LOGD("ZN inlineUnhook %p: removed last hook (destroy=%d)", target, ok ? 1 : 0);
         return ok;
     }

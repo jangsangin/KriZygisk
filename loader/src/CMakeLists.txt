@@ -29,6 +29,8 @@ target_link_libraries(zygisk log common modlinker lsplt_static lzma)
 if(NOT ANDROID_ABI STREQUAL "riscv64")
     target_include_directories(zygisk PRIVATE external/dobby/include external/bhook/bytehook/src/main/cpp/include)
     target_link_libraries(zygisk dobby bytehook_static yukiplt_static)
+    # quiesce.cpp holds other threads while Dobby writes a hook into live code.
+    target_link_options(zygisk PRIVATE "-Wl,--wrap=DobbyCodePatch")
 else()
     target_include_directories(zygisk PRIVATE external/rv64hook/compat)
     target_link_libraries(zygisk rv64hook-static)

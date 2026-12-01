@@ -4,6 +4,7 @@
 #include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
+#include <stdlib.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -38,9 +39,34 @@ constexpr const char *kConfigPath = NYAZYGISK_STR(WORK_DIRECTORY) "/config.prop"
 constexpr const char *kConfigPath = "/data/system_de/nyazygisk/config.prop";
 #endif
 
+extern "C" int __cxa_atexit(void (*fn)(void *), void *arg, void *dso);
+extern "C" void __cxa_finalize(void *dso);
+
+// Fallback when libc's private atexit table cannot be reached or locked: let libc compact
+// the table itself through its public API. Registering a page worth of harmless free(NULL)
+// handlers under one private cookie and finalizing that cookie at once makes bionic's
+// __cxa_finalize recompact the array, which drops the entries cleared when our modules were
+// unloaded. No private state is touched, no code is patched, the callbacks live in libc; the
+// append counter is not rewound (only the private path can do that).
+static void compact_atexit_public() {
+    static char cookie;
+    const long pg = sysconf(_SC_PAGESIZE);
+    const size_t per_page = (pg > 0 ? static_cast<size_t>(pg) : 4096) / (3 * sizeof(void *)) + 1;
+    size_t accepted = 0;
+    while (accepted < per_page && __cxa_atexit(free, nullptr, &cookie) == 0) accepted++;
+    if (accepted > 0) __cxa_finalize(&cookie);
+    LOGV("atexit: public compaction with %zu/%zu temporary entries", accepted, per_page);
+}
+
 void clean_libc_trace() {
     const auto status = Atexit::scrubFingerprint();
-    if (status != Atexit::ScrubStatus::kDone && status != Atexit::ScrubStatus::kNothingToScrub) {
+    if (status == Atexit::ScrubStatus::kNoArray || status == Atexit::ScrubStatus::kNoLock ||
+        status == Atexit::ScrubStatus::kLockBusy) {
+        compact_atexit_public();
+        LOGW("atexit: private scrub unavailable (%s), compacted through libc's API",
+             Atexit::describe(status));
+    } else if (status != Atexit::ScrubStatus::kDone &&
+               status != Atexit::ScrubStatus::kNothingToScrub) {
         LOGW("atexit fingerprint left in place: %s", Atexit::describe(status));
     }
 }

@@ -92,9 +92,12 @@ build() { # variant extra-flags...
     "$CXX" "${common[@]}" -std=c++23 -c -Wall -Wextra -Wno-unused-parameter "${inc[@]}" \
         "$ZN_HOOK_SRC" -o "$o/zn_hook.o"
     "$CXX" "${common[@]}" -std=c++23 -c -w "${inc[@]}" "$SRC/common/elf_util.cpp" -o "$o/elf_util.o"
+    # Dobby is shimmed here, so the DobbyCodePatch wrapper is left out; quiesce has its own test.
+    "$CXX" "${common[@]}" -std=c++23 -c -Wall -Wextra -DQUIESCE_NO_DOBBY_WRAP "${inc[@]}" \
+        "$SRC/injector/quiesce.cpp" -o "$o/quiesce.o"
     "$CXX" "${common[@]}" -std=c++23 -c -Wall "${inc[@]}" "$HERE/shim/shim_impl.cpp" -o "$o/shim.o"
     "$CXX" "${common[@]}" -std=c++23 -c -Wall "${inc[@]}" "$HERE/test_main.cpp" -o "$o/test_main.o"
-    "$CXX" "${common[@]}" "${WRAPS[@]}" "$o/test_main.o" "$o/zn_hook.o" "$o/elf_util.o" \
+    "$CXX" "${common[@]}" "${WRAPS[@]}" "$o/test_main.o" "$o/zn_hook.o" "$o/quiesce.o" "$o/elf_util.o" \
         "$o/shim.o" "${objs[@]}" -ldl -lpthread -o "$o/zn_hook_host_test"
 }
 

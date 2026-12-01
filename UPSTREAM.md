@@ -141,6 +141,17 @@ upstream authors.
    Action output, report export on request. Tests: `zygiskd/hosttest` (crash guard, settings),
    `module/test/diagnostics/run.sh` (ash and mksh), WebUI suite.
 
+15. **Thread quiesce for inline hooks, public atexit fallback.** `loader/src/injector/quiesce.cpp`:
+   Dobby's only write to live code (`DobbyCodePatch`, wrapped with `-Wl,--wrap`) runs for a hooked
+   function while every other thread is held in a real-time signal handler outside the patched
+   bytes; a thread found inside makes it retry (5 attempts). Nothing is allocated while threads
+   are held (getdents64 on a stack buffer), held threads free themselves after 1 s, and a thread
+   that does not answer in 50 ms (it blocks the signal) means the patch is written as before.
+   Single-threaded processes skip it. Chained hooks never patch code (atomic slot stores) and need
+   none of this. `clean_libc_trace` falls back to libc's public `__cxa_atexit`/`__cxa_finalize`
+   compaction when the private table or its lock cannot be used. Tests:
+   `loader/test/quiesce_host/run.sh` (plain and ASan/UBSan).
+
 ## Credits
 
 NeoZygisk — JingMatrix and contributors. NyaZygisk — NkBe and contributors. KriZygisk adds the

@@ -60,6 +60,18 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3.5 4.2 6 7.4 6 10.5a6 6 0 0 1-12 0C6 10.4 8.5 7.2 12 3z"/><path d="M9.5 14.5a2.6 2.6 0 0 0 2.2 2.3"/></svg>
           </button>
         </div>
+        <div class="lang-wrap">
+          <button id="btn-lang" class="icon-button lang-button" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="lang-select" data-i18n-aria="language" aria-label="Language">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg>
+            <span class="lang-code" id="v-lang-code">RU</span>
+          </button>
+          <div class="lang-menu" id="lang-select" role="group" data-i18n-aria="language" aria-label="Language" hidden>
+            <button type="button" data-lang="ru" lang="ru">Русский</button>
+            <button type="button" data-lang="en" lang="en">English</button>
+            <button type="button" data-lang="zh" lang="zh">中文</button>
+            <button type="button" data-lang="ar" lang="ar" dir="rtl">العربية</button>
+          </div>
+        </div>
         <button id="btn-reload" class="icon-button" type="button" data-i18n-aria="reload" aria-label="Reload">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
         </button>
@@ -102,25 +114,20 @@
 
 
 
-      <section class="card fold" aria-labelledby="h-modules">
-        <details id="fold-modules">
-          <summary class="fold-head">
-            <span class="fold-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 3h6v3a2 2 0 1 0 0 4v0h3v4h-3a2 2 0 1 0 0 4h3v3H9v-3a2 2 0 1 0-4 0H3v-6h2a2 2 0 1 0 0-4H3V3h6z"/></svg></span>
-            <span class="fold-text">
-              <h2 class="card-title" id="h-modules" data-i18n="modules">Active modules</h2>
-              <span class="fold-sub" id="v-modules-sub"></span>
-            </span>
-            <span class="count" id="v-modules-count">0</span>
-          </summary>
-          <div class="fold-body">
-            <p class="banner banner-warn" id="v-suspended" role="status" hidden></p>
-            <div id="module-list" class="list"></div>
-          </div>
-        </details>
-      </section>
 
       <section class="card" aria-labelledby="h-settings">
         <h2 class="card-title" id="h-settings" data-i18n="settings">Settings</h2>
+        <div class="setting-row stacked">
+          <span class="toggle-text">
+            <span class="strong" id="plt-engine-label" data-i18n="plt_engine">PLT hook engine</span>
+            <span class="hint" data-i18n="plt_engine_hint">Hook implementation for ZN modules</span>
+          </span>
+          <div class="segmented wide-3" id="plt-engine-select" role="group" aria-labelledby="plt-engine-label">
+            <button type="button" data-engine="yukiplt">YukiPLT</button>
+            <button type="button" data-engine="bytehook">ByteHook</button>
+            <button type="button" data-engine="lsplt">LSPlt</button>
+          </div>
+        </div>
         <label class="toggle-row" for="anonymous-memory">
           <span class="toggle-text">
             <span class="strong" data-i18n="anonymous_memory">Anonymous memory</span>
@@ -164,38 +171,30 @@
           <input id="dmesg-log" type="checkbox" role="switch">
           <span class="switch" aria-hidden="true"></span>
         </label>
-        <div class="setting-row stacked">
-          <span class="toggle-text">
-            <span class="strong" id="plt-engine-label" data-i18n="plt_engine">PLT hook engine</span>
-            <span class="hint" data-i18n="plt_engine_hint">Hook implementation for ZN modules</span>
-          </span>
-          <div class="segmented wide-3" id="plt-engine-select" role="group" aria-labelledby="plt-engine-label">
-            <button type="button" data-engine="yukiplt">YukiPLT</button>
-            <button type="button" data-engine="bytehook">ByteHook</button>
-            <button type="button" data-engine="lsplt">LSPlt</button>
-          </div>
-        </div>
-        <div class="setting-row">
-          <span class="strong" id="lang-label" data-i18n="language">Language</span>
-          <div class="segmented" id="lang-select" role="group" aria-labelledby="lang-label">
-            <button type="button" data-lang="ru" lang="ru">RU</button>
-            <button type="button" data-lang="en" lang="en">EN</button>
-            <button type="button" data-lang="zh" lang="zh">中文</button>
-            <button type="button" data-lang="ar" lang="ar" dir="rtl">العربية</button>
-          </div>
-        </div>
       </section>
 
-      <section class="card fold" aria-labelledby="h-env">
-        <details id="fold-env">
-          <summary class="fold-head">
-            <span class="fold-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M10.5 18h3"/></svg></span>
-            <span class="fold-text">
-              <h2 class="card-title" id="h-env" data-i18n="info">Device &amp; environment</h2>
-              <span class="fold-sub" id="v-env-sub"></span>
+
+      <section class="folds" id="folds" aria-labelledby="h-env h-modules">
+        <div class="fold-row">
+          <button type="button" class="fold-btn" id="btn-fold-env" aria-expanded="false" aria-controls="panel-env">
+            <span class="fold-top">
+              <span class="fold-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M10.5 18h3"/></svg></span>
+              <span class="fold-chev" aria-hidden="true"></span>
             </span>
-          </summary>
-          <div class="fold-body">
+            <span class="fold-title" id="h-env" data-i18n="info">Device &amp; environment</span>
+            <span class="fold-sub" id="v-env-sub"></span>
+          </button>
+          <button type="button" class="fold-btn" id="btn-fold-modules" aria-expanded="false" aria-controls="panel-modules">
+            <span class="fold-top">
+              <span class="fold-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 3h6v3a2 2 0 1 0 0 4v0h3v4h-3a2 2 0 1 0 0 4h3v3H9v-3a2 2 0 1 0-4 0H3v-6h2a2 2 0 1 0 0-4H3V3h6z"/></svg></span>
+              <span class="count" id="v-modules-count">0</span>
+              <span class="fold-chev" aria-hidden="true"></span>
+            </span>
+            <span class="fold-title" id="h-modules" data-i18n="modules">Active modules</span>
+            <span class="fold-sub" id="v-modules-sub"></span>
+          </button>
+        </div>
+        <div class="card fold-panel" id="panel-env" role="region" aria-labelledby="h-env" hidden>
           <div class="tiles">
             <div class="tile wide">
               <span class="tile-label" data-i18n="root">Root</span>
@@ -224,8 +223,11 @@
               <span class="tile-value"><span data-i18n="sdk">SDK</span> <span id="v-sdk">-</span> · <span class="mono" id="v-abi">-</span></span>
             </div>
           </div>
-          </div>
-        </details>
+        </div>
+        <div class="card fold-panel" id="panel-modules" role="region" aria-labelledby="h-modules" hidden>
+            <p class="banner banner-warn" id="v-suspended" role="status" hidden></p>
+            <div id="module-list" class="list"></div>
+        </div>
       </section>
 
       <section class="card" aria-labelledby="h-srp">
@@ -322,7 +324,7 @@
     </button>
     <button type="button" data-tab="apps">
       <span class="tab-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><path d="M14 17.5h7"/></svg></span>
-      <span class="tab-label"><span data-i18n="app_exclude">App exclusion</span> · <span id="v-excluded-count">0</span></span>
+      <span class="tab-label"><span data-i18n="tab_apps">Apps</span> · <span id="v-excluded-count">0</span></span>
     </button>
   </nav>
 

@@ -8,7 +8,6 @@
 
 use anyhow::{Result, bail};
 use log::{debug, trace};
-use procfs::process::{MountInfo, Process};
 use rustix::thread as rustix_thread;
 use std::ffi::CString;
 use std::fs;
@@ -16,6 +15,7 @@ use std::io::Error;
 use std::os::fd::{AsFd, AsRawFd, OwnedFd};
 use std::sync::{Arc, RwLock};
 
+use crate::mountinfo::{self, MountEntry};
 use crate::root_impl;
 
 /// Represents the two types of mount namespaces the daemon manages.
@@ -129,8 +129,11 @@ impl MountNamespaceManager {
     /// Collects the ordered list of mount points to detach for a clean namespace.
     /// Runs in the parent BEFORE `fork()` so the child never allocates or logs after fork.
     fn collect_unmount_targets(pid: i32) -> Result<Vec<CString>> {
-        let mount_infos = Process::new(pid)?.mountinfo()?;
-        let mut unmount_targets: Vec<MountInfo> = Vec::new();
+        let text = fs::read_to_string(format!("/proc/{}/mountinfo", pid))?;
+        let Some(mount_infos) = mountinfo::parse(&text) else {
+            bail!("malformed /proc/{}/mountinfo", pid);
+        };
+        let mut unmount_targets: Vec<MountEntry> = Vec::new();
 
         let root_sources: &[&str] = &["magisk", "KSU", "APatch", "kpatch"];
 
@@ -138,7 +141,7 @@ impl MountNamespaceManager {
             if matches!(root_impl::get(), root_impl::RootImpl::KernelSU) {
                 mount_infos
                     .iter()
-                    .find(|info| info.mount_point.as_path().to_str() == Some("/data/adb/modules"))
+                    .find(|info| info.mount_point == "/data/adb/modules")
                     .and_then(|info| info.mount_source.clone())
                     .filter(|source| source.starts_with("/dev/block/loop"))
             } else {
@@ -146,7 +149,7 @@ impl MountNamespaceManager {
             };
 
         for info in mount_infos {
-            let path_str = info.mount_point.to_str().unwrap_or("");
+            let path_str = info.mount_point.as_str();
             let mount_source_str = info.mount_source.as_deref();
 
             let should_unmount = info.root.starts_with("/adb/modules")
@@ -164,11 +167,10 @@ impl MountNamespaceManager {
 
         let mut cpaths = Vec::with_capacity(unmount_targets.len());
         for target in unmount_targets {
-            if let Some(path) = target.mount_point.to_str() {
-                debug!("Queued unmount {} (mnt_id: {})", path, target.mnt_id);
-                if let Ok(cstr) = CString::new(path) {
-                    cpaths.push(cstr);
-                }
+            let path = target.mount_point.as_str();
+            debug!("Queued unmount {} (mnt_id: {})", path, target.mnt_id);
+            if let Ok(cstr) = CString::new(path) {
+                cpaths.push(cstr);
             }
         }
         Ok(cpaths)

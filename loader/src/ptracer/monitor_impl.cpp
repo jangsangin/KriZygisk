@@ -7,6 +7,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <cctype>
 #include <csignal>
 #include <cstdlib>
 #include <cstring>
@@ -266,10 +267,28 @@ bool AppMonitor::prepare_environment() {
                     }
                 }
             }
+            // An earlier monitor joined the line after an empty description onto it
+            // ("description=[...] managedFeatures=kernel_umount"), which hid managedFeatures
+            // and, from v2.7, updateJson and banner from the manager. A description that is
+            // only "key=value" is that line: give it its own line back.
+            auto is_prop_line = [](std::string_view v) {
+                size_t eq = v.find('=');
+                if (eq == std::string_view::npos || eq == 0) return false;
+                for (size_t i = 0; i < eq; ++i) {
+                    char c = v[i];
+                    if (!(isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '.')) return false;
+                }
+                return v.find(' ') == std::string_view::npos;
+            };
+            if (is_prop_line(desc_val)) {
+                post_section_ += "\n";
+            }
             post_section_ += desc_val;
         } else {
             if (post) {
-                if (!post_section_.empty()) post_section_ += "\n";
+                // Every line after the description keeps its own line, also when the
+                // description itself is empty.
+                post_section_ += "\n";
                 post_section_ += line;
             } else {
                 if (!pre_section_.empty()) pre_section_ += "\n";

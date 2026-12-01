@@ -29,6 +29,7 @@ const I18N = {
     language: "Язык",
     tabs: "Разделы",
     tab_overview: "Обзор",
+    tab_apps: "Приложения",
     info: "Устройство и окружение",
     modules: "Активные модули",
     settings: "Настройки",
@@ -210,6 +211,7 @@ const I18N = {
     language: "Language",
     tabs: "Tabs",
     tab_overview: "Overview",
+    tab_apps: "Apps",
     info: "Device & environment",
     modules: "Active modules",
     settings: "Settings",
@@ -391,6 +393,7 @@ const I18N = {
     language: "اللغة",
     tabs: "علامات التبويب",
     tab_overview: "نظرة عامة",
+    tab_apps: "التطبيقات",
     info: "الجهاز والبيئة",
     modules: "الوحدات النشطة",
     settings: "الإعدادات",
@@ -572,6 +575,7 @@ const I18N = {
     language: "语言",
     tabs: "标签页",
     tab_overview: "概览",
+    tab_apps: "应用",
     info: "设备与环境",
     modules: "已启用模块",
     settings: "设置",
@@ -823,8 +827,38 @@ document.addEventListener("DOMContentLoaded", () => {
     if (target) target.focus();
   });
 
-  $("lang-select").addEventListener("click", (event) => {
+  // Language: a header button opens a small menu; a choice, Escape or a tap elsewhere closes it.
+  const langMenu = $("lang-select");
+  const setLangMenu = (open) => {
+    langMenu.hidden = !open;
+    $("btn-lang").setAttribute("aria-expanded", String(open));
+    if (open) {
+      const current = langMenu.querySelector(`button[data-lang="${currentLang}"]`);
+      if (current) current.focus();
+    }
+  };
+  $("btn-lang").addEventListener("click", (event) => {
+    event.stopPropagation();
+    setLangMenu(langMenu.hidden);
+  });
+  document.addEventListener("click", (event) => {
+    if (!langMenu.hidden && !event.target.closest(".lang-wrap")) setLangMenu(false);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !langMenu.hidden) {
+      setLangMenu(false);
+      $("btn-lang").focus();
+    }
+  });
+
+  // Device and modules: two buttons in one row; each opens its panel under the row, one at a time.
+  document.querySelectorAll(".fold-btn").forEach((button) => {
+    button.addEventListener("click", () => setFold(button.getAttribute("aria-expanded") === "true" ? null : button.id.replace("btn-fold-", "")));
+  });
+
+  langMenu.addEventListener("click", (event) => {
     const button = event.target.closest("button[data-lang]");
+    if (button) setLangMenu(false);
     if (button && button.dataset.lang !== currentLang) {
       currentLang = button.dataset.lang;
       try {
@@ -985,6 +1019,7 @@ function applyTranslations() {
   document.querySelectorAll("#lang-select button").forEach((button) => {
     button.setAttribute("aria-pressed", String(button.dataset.lang === currentLang));
   });
+  $("v-lang-code").textContent = currentLang.toUpperCase();
   updatePltEngineButtons();
   updateDenylistButtons();
 
@@ -1293,6 +1328,15 @@ function moduleStateBadge(state) {
   return `<span class="badge ${cls}" data-state="${state}">${escapeHtml(t(`ms_${state}`))}</span>`;
 }
 
+// Opens one fold panel ("env" or "modules") and closes the other; null closes both.
+function setFold(name) {
+  ["env", "modules"].forEach((n) => {
+    const open = n === name;
+    $(`panel-${n}`).hidden = !open;
+    $(`btn-fold-${n}`).setAttribute("aria-expanded", String(open));
+  });
+}
+
 function renderModules(modules) {
   const list = $("module-list");
   const states = (snapshot && snapshot.moduleStatus) || new Map();
@@ -1306,7 +1350,7 @@ function renderModules(modules) {
     ? t("suspended_banner", { names: suspended.join(", ") })
     : modules.map((m) => m.name).join(" · ");
   $("v-modules-sub").classList.toggle("is-warn", suspended.length > 0);
-  if (suspended.length) $("fold-modules").open = true;
+  if (suspended.length) setFold("modules");
   if (!modules.length) {
     list.innerHTML = `<p class="empty">${escapeHtml(t("modules_none"))}</p>`;
     return;

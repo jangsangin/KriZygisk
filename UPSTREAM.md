@@ -209,6 +209,19 @@ upstream authors.
    whole-line comments, and the `spoof-props.sh` shim is gone (the loader runs
    `safe-resetprop.sh boot` itself). The WebUI's modules and device cards are folded buttons with
    a one-line digest (a suspended module opens its card); settings come before the device card.
+   Later: the two are buttons in one row under the settings, each opening its panel below the
+   row; the PLT hook engine heads the settings; the language is a header menu next to the theme
+   switch; the tab bar says "Apps".
+21. **module.prop lines after an empty description.** The monitor joined the first line after an
+   empty `description=` onto it, so `managedFeatures=kernel_umount` showed inside the card text
+   and the manager did not see it (from v2.7 also `updateJson` and `banner`). Every following line
+   now keeps its own line, and a description that is only `key=value` (left by the old monitor)
+   is split back out.
+22. **No `procfs` / `proc-maps` crates.** The daemon read one file through `procfs`
+   (`/proc/<pid>/mountinfo`, four fields) and did not use `proc-maps` at all.
+   `zygiskd/src/mountinfo.rs` parses it with procfs's rules (fields as written, "none"/"" is no
+   source, one malformed line fails the read), host-tested and compared with procfs on real
+   mountinfo. arm64 `zygiskd` 246,280 -> 231,000 bytes; the arm64 install is 877 KiB in bytes.
 
 ## Credits
 

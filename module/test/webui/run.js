@@ -99,13 +99,13 @@ async function open(browser, opt) {
   }
   {
     const { p, ctx } = await open(browser);
-    await p.click('#lang-select [data-lang="ar"]');
+    await p.click('#btn-lang'); await p.click('#lang-select [data-lang="ar"]');
     let r = await p.evaluate(() => ({ lang: document.documentElement.lang, dir: document.documentElement.dir, saved: localStorage.getItem('krizygisk.lang'), hero: document.getElementById('hero-title').textContent, kernelDir: getComputedStyle(document.getElementById('v-kernel')).direction }));
     ok(r.lang === 'ar' && r.dir === 'rtl' && r.saved === 'ar' && r.hero === 'كل شيء يعمل' && r.kernelDir === 'ltr', 'switch to AR: rtl, storage, text, code values ltr ' + JSON.stringify(r));
-    await p.click('#lang-select [data-lang="zh"]');
+    await p.click('#btn-lang'); await p.click('#lang-select [data-lang="zh"]');
     r = await p.evaluate(() => ({ dir: document.documentElement.dir, hero: document.getElementById('hero-title').textContent }));
     ok(r.dir === 'ltr' && r.hero === '运行正常', 'switch to ZH: back to ltr ' + JSON.stringify(r));
-    await p.click('#lang-select [data-lang="en"]');
+    await p.click('#btn-lang'); await p.click('#lang-select [data-lang="en"]');
     r = await p.evaluate(() => ({ dir: document.documentElement.dir, lang: document.documentElement.lang, saved: localStorage.getItem('krizygisk.lang'), hero: document.getElementById('hero-title').textContent }));
     ok(r.dir === 'ltr' && r.lang === 'en' && r.saved === 'en' && r.hero === 'All systems working', 'switch to EN ' + JSON.stringify(r));
     await ctx.close();
@@ -454,11 +454,29 @@ async function open(browser, opt) {
     r = await p.evaluate(() => ({ s: shortVersion('v2.6-kri.1 (433-c58f29e-release)'), d: shortVersion('v2.7-debug'), e: shortVersion('') }));
     ok(r.s === 'v2.6-kri.1' && r.d === 'v2.7-debug' && r.e === '', 'older long versions are shortened: ' + JSON.stringify(r));
     r = await p.evaluate(() => [...document.querySelectorAll('#view-overview > section')].map((x) => x.id || x.getAttribute('aria-labelledby')));
-    ok(r.join() === 'hero,h-modules,h-settings,h-env,h-srp,h-diag', 'overview order: status, modules, settings, device, resetprop, diagnostics: ' + r);
-    r = await p.evaluate(() => ({ m: document.getElementById('fold-modules').open, e: document.getElementById('fold-env').open, ms: document.getElementById('v-modules-sub').textContent, es: document.getElementById('v-env-sub').textContent, n: document.getElementById('v-modules-count').textContent }));
-    ok(!r.m && !r.e && r.ms === 'LSPosed · ZN Module' && r.es === 'KernelSU · ColorOS 16.0 · SDK 36' && r.n === '2', 'modules and device start folded and name what is inside: ' + JSON.stringify(r));
-    await p.click('#fold-env > summary');
-    ok(await p.evaluate(() => document.getElementById('fold-env').open && document.getElementById('v-kernel').getBoundingClientRect().height > 0), 'tapping the device button opens it');
+    ok(r.join() === 'hero,h-settings,folds,h-srp,h-diag', 'overview order: status, settings, device/modules row, resetprop, diagnostics: ' + r);
+    r = await p.evaluate(() => { const a = document.getElementById('btn-fold-env').getBoundingClientRect(), b = document.getElementById('btn-fold-modules').getBoundingClientRect(), st = document.querySelector('[aria-labelledby="h-settings"]').getBoundingClientRect();
+      return { row: Math.abs(a.top - b.top) < 1 && a.right <= b.left + 0.5, under: a.top > st.bottom, env: document.getElementById('panel-env').hidden, mods: document.getElementById('panel-modules').hidden,
+        ms: document.getElementById('v-modules-sub').textContent, es: document.getElementById('v-env-sub').textContent, n: document.getElementById('v-modules-count').textContent }; });
+    ok(r.row && r.under && r.env && r.mods && r.ms === 'LSPosed · ZN Module' && r.es === 'KernelSU · ColorOS 16.0 · SDK 36' && r.n === '2', 'device and modules: one row under the settings, closed, with a digest: ' + JSON.stringify(r));
+    await p.click('#btn-fold-env');
+    r = await p.evaluate(() => ({ env: !document.getElementById('panel-env').hidden && document.getElementById('v-kernel').getBoundingClientRect().height > 0, exp: document.getElementById('btn-fold-env').getAttribute('aria-expanded') }));
+    ok(r.env && r.exp === 'true', 'tapping the device button opens its panel: ' + JSON.stringify(r));
+    await p.click('#btn-fold-modules');
+    r = await p.evaluate(() => ({ env: document.getElementById('panel-env').hidden, mods: !document.getElementById('panel-modules').hidden }));
+    ok(r.env && r.mods, 'one panel at a time: ' + JSON.stringify(r));
+    await p.click('#btn-fold-modules');
+    ok(await p.evaluate(() => document.getElementById('panel-modules').hidden), 'a second tap closes it');
+    r = await p.evaluate(() => { const s = [...document.querySelectorAll('[aria-labelledby="h-settings"] .strong')].map((e) => e.id || e.getAttribute('data-i18n')); return s.slice(0, 2).join(); });
+    ok(r === 'plt-engine-label,anonymous_memory', 'PLT hook engine comes first in the settings: ' + r);
+    await p.click('#btn-lang');
+    r = await p.evaluate(() => { const b = document.getElementById('btn-lang').getBoundingClientRect(), t = document.getElementById('theme-toggle').getBoundingClientRect(), m = document.getElementById('lang-select');
+      return { right: b.left >= t.right - 0.5, open: !m.hidden && document.getElementById('btn-lang').getAttribute('aria-expanded') === 'true', inView: m.getBoundingClientRect().left >= 0, code: document.getElementById('v-lang-code').textContent }; });
+    ok(r.right && r.open && r.inView && r.code === 'EN', 'language button right of the theme switch opens its menu: ' + JSON.stringify(r));
+    await p.mouse.click(5, 700);
+    ok(await p.evaluate(() => document.getElementById('lang-select').hidden), 'a tap elsewhere closes the language menu');
+    ok(await p.evaluate(() => !document.querySelector('[aria-labelledby="h-settings"] #lang-select')), 'no language row in the settings any more');
+    ok(await p.evaluate(() => document.querySelector('[data-tab="apps"] .tab-label').textContent.trim().startsWith('Apps · ')), 'nav bar says Apps');
     r = await p.evaluate(() => ({ srp: document.getElementById('v-srp-state').closest('summary') !== null, watch: document.getElementById('v-watch-state').closest('summary') !== null, open: document.querySelectorAll('details.more[open]').length }));
     ok(r.srp && r.watch && r.open === 0, 'key values stay in the folded summaries: ' + JSON.stringify(r));
     await ctx.close();

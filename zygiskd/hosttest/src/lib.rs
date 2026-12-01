@@ -11,6 +11,8 @@ pub mod kernel_hiding;
 pub mod crash_guard;
 #[path = "../../src/settings.rs"]
 pub mod settings;
+#[path = "../../src/mountinfo.rs"]
+pub mod mountinfo;
 #[path = "../../src/pool.rs"]
 pub mod pool;
 
@@ -24,3 +26,5 @@ mod crash_guard_tests;
 mod settings_tests;
 #[cfg(test)]
 mod pool_tests;
+#[cfg(test)]
+mod mountinfo_tests;

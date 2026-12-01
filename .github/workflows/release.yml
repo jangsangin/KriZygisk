@@ -105,3 +105,29 @@ jobs:
           gh release create "$TAG" "$ZIP" "$ZIP.sha256" \
             --target "$GITHUB_SHA" --title "🧬 KriZygisk $TAG" --notes-file "$NOTES" --latest
           gh release view "$TAG" --json url --jq .url
+
+      # Managers read update.json (module.prop updateJson). It names exactly the release just
+      # published: its version, the versionCode inside the ZIP and the ZIP's download URL.
+      - name: Point update.json at this release
+        if: steps.meta.outputs.mode == 'create'
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          ZIP: ${{ steps.build.outputs.zip }}
+        run: |
+          set -euo pipefail
+          code=$(unzip -p "$ZIP" module.prop | sed -n 's/^versionCode=//p' | tr -cd '0-9')
+          [ -n "$code" ] || { echo "::error::no versionCode in the release ZIP"; exit 1; }
+          name=$(basename "$ZIP")
+          printf '{\n  "version": "%s",\n  "versionCode": %s,\n  "zipUrl": "%s",\n  "changelog": "%s"\n}\n' \
+            "$TAG" "$code" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/$name" \
+            "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/master/docs/CHANGELOG.md" > update.json
+          cat update.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add update.json
+          git commit -m "update.json: $TAG ($code)"
+          for i in 1 2 3; do
+            git pull --rebase origin master && git push origin HEAD:master && exit 0
+            sleep 5
+          done
+          echo "::error::could not push update.json"; exit 1

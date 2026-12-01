@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#000000">
   <title>KriZygisk</title>
-  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Cdefs%3E%3ClinearGradient id=%22g%22 x1=%220%22 y1=%220%22 x2=%221%22 y2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22#00F0B4%22/%3E%3Cstop offset=%221%22 stop-color=%22#007C63%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width=%2264%22 height=%2264%22 rx=%2216%22 fill=%22#000%22/%3E%3Crect x=%224%22 y=%224%22 width=%2256%22 height=%2256%22 rx=%2213%22 fill=%22url(#g)%22/%3E%3Cg fill=%22none%22 stroke=%22#000%22 stroke-width=%225%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M21 10c0 14 22 11 22 22s-22 8-22 22%22/%3E%3Cpath d=%22M43 10c0 14-22 11-22 22s22 8 22 22%22/%3E%3Cpath d=%22M26 19.5h12%22/%3E%3Cpath d=%22M26 44.5h12%22/%3E%3C/g%3E%3C/svg%3E">
   <script>
     // Theme before the first paint: the stored choice, else the system scheme.
     (function () {
@@ -100,45 +100,23 @@
         </div>
       </section>
 
-      <section class="card" aria-labelledby="h-modules">
-        <div class="card-title-row">
-          <h2 class="card-title" id="h-modules" data-i18n="modules">Active modules</h2>
-          <span class="count" id="v-modules-count">0</span>
-        </div>
-        <p class="banner banner-warn" id="v-suspended" role="status" hidden></p>
-        <div id="module-list" class="list"></div>
-      </section>
 
-      <section class="card" aria-labelledby="h-env">
-        <h2 class="card-title" id="h-env" data-i18n="info">Device &amp; environment</h2>
-        <div class="tiles">
-          <div class="tile wide">
-            <span class="tile-label" data-i18n="root">Root</span>
-            <span class="tile-value" id="v-root">-</span>
+
+      <section class="card fold" aria-labelledby="h-modules">
+        <details id="fold-modules">
+          <summary class="fold-head">
+            <span class="fold-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 3h6v3a2 2 0 1 0 0 4v0h3v4h-3a2 2 0 1 0 0 4h3v3H9v-3a2 2 0 1 0-4 0H3v-6h2a2 2 0 1 0 0-4H3V3h6z"/></svg></span>
+            <span class="fold-text">
+              <h2 class="card-title" id="h-modules" data-i18n="modules">Active modules</h2>
+              <span class="fold-sub" id="v-modules-sub"></span>
+            </span>
+            <span class="count" id="v-modules-count">0</span>
+          </summary>
+          <div class="fold-body">
+            <p class="banner banner-warn" id="v-suspended" role="status" hidden></p>
+            <div id="module-list" class="list"></div>
           </div>
-          <div class="tile wide" id="t-rom" hidden>
-            <span class="tile-label" data-i18n="rom">System</span>
-            <span class="tile-value" id="v-rom">-</span>
-          </div>
-          <div class="tile wide tile-asb" id="t-asb">
-            <span class="tile-label" data-i18n="asb_module">ASB module</span>
-            <span class="tile-value" id="v-asb">-</span>
-            <span class="tile-sub" id="v-asb-sub"></span>
-          </div>
-          <div class="tile wide">
-            <span class="tile-label" data-i18n="kernel">Kernel</span>
-            <span class="tile-value mono" id="v-kernel">-</span>
-          </div>
-          <div class="tile wide" id="t-hiding" hidden>
-            <span class="tile-label" data-i18n="hiding">Hiding</span>
-            <span class="tile-value" id="v-hiding">-</span>
-            <span class="tile-sub" id="v-hiding-sub"></span>
-          </div>
-          <div class="tile">
-            <span class="tile-label">Android</span>
-            <span class="tile-value"><span data-i18n="sdk">SDK</span> <span id="v-sdk">-</span> · <span class="mono" id="v-abi">-</span></span>
-          </div>
-        </div>
+        </details>
       </section>
 
       <section class="card" aria-labelledby="h-settings">
@@ -206,6 +184,48 @@
             <button type="button" data-lang="ar" lang="ar" dir="rtl">العربية</button>
           </div>
         </div>
+      </section>
+
+      <section class="card fold" aria-labelledby="h-env">
+        <details id="fold-env">
+          <summary class="fold-head">
+            <span class="fold-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M10.5 18h3"/></svg></span>
+            <span class="fold-text">
+              <h2 class="card-title" id="h-env" data-i18n="info">Device &amp; environment</h2>
+              <span class="fold-sub" id="v-env-sub"></span>
+            </span>
+          </summary>
+          <div class="fold-body">
+          <div class="tiles">
+            <div class="tile wide">
+              <span class="tile-label" data-i18n="root">Root</span>
+              <span class="tile-value" id="v-root">-</span>
+            </div>
+            <div class="tile wide" id="t-rom" hidden>
+              <span class="tile-label" data-i18n="rom">System</span>
+              <span class="tile-value" id="v-rom">-</span>
+            </div>
+            <div class="tile wide tile-asb" id="t-asb">
+              <span class="tile-label" data-i18n="asb_module">ASB module</span>
+              <span class="tile-value" id="v-asb">-</span>
+              <span class="tile-sub" id="v-asb-sub"></span>
+            </div>
+            <div class="tile wide">
+              <span class="tile-label" data-i18n="kernel">Kernel</span>
+              <span class="tile-value mono" id="v-kernel">-</span>
+            </div>
+            <div class="tile wide" id="t-hiding" hidden>
+              <span class="tile-label" data-i18n="hiding">Hiding</span>
+              <span class="tile-value" id="v-hiding">-</span>
+              <span class="tile-sub" id="v-hiding-sub"></span>
+            </div>
+            <div class="tile">
+              <span class="tile-label">Android</span>
+              <span class="tile-value"><span data-i18n="sdk">SDK</span> <span id="v-sdk">-</span> · <span class="mono" id="v-abi">-</span></span>
+            </div>
+          </div>
+          </div>
+        </details>
       </section>
 
       <section class="card" aria-labelledby="h-srp">

@@ -138,7 +138,6 @@ fi
 
 ui_print "- Extracting module files"
 extract "$ZIPFILE" 'module.prop'               "$MODPATH"
-extract "$ZIPFILE" 'spoof-props.sh'            "$MODPATH"
 extract "$ZIPFILE" 'safe-resetprop.sh'         "$MODPATH"
 extract "$ZIPFILE" 'post-fs-data.sh'           "$MODPATH"
 extract "$ZIPFILE" 'late-load.sh'              "$MODPATH"

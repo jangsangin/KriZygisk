@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # KriZygisk: Safe resetprop for OnePlus (opt-in, OFF by default).
 #
-#   sh safe-resetprop.sh boot            once per boot, from the service stage (via spoof-props.sh)
+#   sh safe-resetprop.sh boot            once per boot, started by the loader at the service stage
 #   sh safe-resetprop.sh dry-run         preview per key, never writes
 #   sh safe-resetprop.sh apply --confirm explicit manual apply (the switch must be on)
 #   sh safe-resetprop.sh status          print the last status snapshot

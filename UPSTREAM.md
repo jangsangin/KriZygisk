@@ -25,8 +25,9 @@ upstream authors.
    - Internal compatibility names stay as they are: `libzygisk.so`, `zygisk-ptrace*`, the
      Zygisk API exports, the `NeoZygiskWebUi` bridge, the ZN socket/protocol and the companion
      credentials and ACK.
-2. **No foreign update channel or banner.** The upstream `updateJson` and the remote banner
-   are removed. KriZygisk has no update JSON yet, so managers offer no updates.
+2. **Own update channel and banner, none of upstream's.** The upstream `updateJson` and remote
+   banner are removed. From v2.7 `module.prop` points at this repository's `update.json`
+   (rewritten by the Release workflow for each published release) and `banner.png`.
 3. **`config.prop` watcher.** The one-second `stat()` loop is replaced by an inotify watcher
    with a blocking `poll()` and no timeout.
    - The watcher coalesces bursts and recovers from directory delete/recreate and from
@@ -201,6 +202,13 @@ upstream authors.
    `boot_guard=0` turns the guard off. Crash protection (item 14) still handles a single module
    that crashes Zygote; the guard covers what it cannot attribute. Tests:
    `module/test/diagnostics/run.sh` (ash and mksh), WebUI suite.
+
+20. **Smaller install, folded WebUI cards (v2.7).** The release WebUI is minified with esbuild
+   (pinned, UTF-8 kept; the line-based squeeze is the fallback without node), the KernelSU bridge
+   is merged into `script.js`, the favicon is inlined, installed shell scripts ship without
+   whole-line comments, and the `spoof-props.sh` shim is gone (the loader runs
+   `safe-resetprop.sh boot` itself). The WebUI's modules and device cards are folded buttons with
+   a one-line digest (a suspended module opens its card); settings come before the device card.
 
 ## Credits
 

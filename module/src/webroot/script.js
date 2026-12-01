@@ -1301,6 +1301,12 @@ function renderModules(modules) {
   banner.hidden = suspended.length === 0;
   banner.textContent = suspended.length ? t("suspended_banner", { names: suspended.join(", ") }) : "";
   $("v-modules-count").textContent = String(modules.length);
+  // The folded card still names what is loaded; a suspended module opens it.
+  $("v-modules-sub").textContent = suspended.length
+    ? t("suspended_banner", { names: suspended.join(", ") })
+    : modules.map((m) => m.name).join(" · ");
+  $("v-modules-sub").classList.toggle("is-warn", suspended.length > 0);
+  if (suspended.length) $("fold-modules").open = true;
   if (!modules.length) {
     list.innerHTML = `<p class="empty">${escapeHtml(t("modules_none"))}</p>`;
     return;
@@ -1615,6 +1621,8 @@ function renderOverview() {
   $("v-kernel").textContent = data.device_kernel || "-";
   $("v-sdk").textContent = data.device_sdk || "-";
   $("v-abi").textContent = data.device_abi || "-";
+  $("v-env-sub").textContent = [normalizeRootName(root.root || data.root_implementation) || "", romText, data.device_sdk ? `SDK ${data.device_sdk}` : ""]
+    .filter((x) => x && x !== "Unknown").join(" · ");
   $("v-subtitle").textContent = [shortVersion(data.version), rootText !== "-" ? rootText : ""]
     .filter(Boolean).join(" · ") || "-";
 
@@ -1711,6 +1719,7 @@ function renderFailure() {
   renderStatus("v-daemon", "unknown");
   renderHero("unknown");
   $("v-subtitle").textContent = "-";
+  $("v-env-sub").textContent = "";
   $("v-root").textContent = "-";
   $("v-kernel").textContent = "-";
   $("v-asb").textContent = "-";

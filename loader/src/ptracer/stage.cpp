@@ -265,10 +265,14 @@ void run_shell_script(const std::string &cwd, const std::string &script, const c
     }
 }
 
+// The service stage ("late") runs the opt-in safe resetprop profile once per boot. It used to go
+// through a spoof-props.sh shim that only forwarded here; the shim is gone (one file less), the
+// inherited spoof.prop list stays unread.
 void run_spoof_props(const std::string &moddir, const char *stage_arg, bool async) {
-    std::string script = moddir + "/spoof-props.sh";
+    if (stage_arg == nullptr || std::string_view(stage_arg) != "late") return;
+    std::string script = moddir + "/safe-resetprop.sh";
     if (!is_regular_file(script)) return;
-    run_shell_script(moddir, script, stage_arg, async);
+    run_shell_script(moddir, script, "boot", async);
 }
 
 std::string resolve_self_exe() {

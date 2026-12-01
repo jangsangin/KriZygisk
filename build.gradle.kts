@@ -34,8 +34,8 @@ val minMagiskVersion by extra(26402)
 // Inherited storage/protocol namespace, not branding: the daemon, the injector, the monitor,
 // the WebUI and existing config.prop files all use this path. Kept as is for this release.
 val workDirectory by extra("/data/system_de/nyazygisk")
-// No update channel: KriZygisk has no published update JSON yet, and the upstream one would
-// offer NyaZygisk builds. module.prop therefore carries no updateJson line.
+// Update channel: module.prop points managers at update.json in this repository; the Release
+// workflow rewrites it for every published release (version, versionCode, the release ZIP).
 
 val androidMinSdkVersion by extra(25)
 val androidTargetSdkVersion by extra(37)

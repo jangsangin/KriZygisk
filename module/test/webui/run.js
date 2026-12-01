@@ -121,7 +121,7 @@ async function open(browser, opt) {
       const walk = (root) => {
         const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
         for (let n = w.nextNode(); n; n = w.nextNode()) {
-          const el = n.parentElement; if (!el || el.closest('[hidden]') || el.closest('#lang-select') || el.closest('script,style') || el.closest('.mono,.module-name,.module-desc,.module-version,.app-pkg,.app-label,.subtitle,.tile-value')) continue;
+          const el = n.parentElement; if (!el || el.closest('[hidden]') || el.closest('#lang-select') || el.closest('script,style') || el.closest('.mono,.module-name,.module-desc,.module-version,.app-pkg,.app-label,.subtitle,.tile-value,.fold-sub')) continue;
           (n.nodeValue.match(/[A-Za-z][A-Za-z0-9_.\-]{2,}/g) || []).map((wd) => wd.replace(/[.\-]+$/, '')).forEach((wd) => { if (!allowRe.test(wd)) out.push(wd); });
           if (/[一-鿿]/.test(n.nodeValue)) out.push('CJK:' + n.nodeValue.trim());
         }
@@ -454,7 +454,11 @@ async function open(browser, opt) {
     r = await p.evaluate(() => ({ s: shortVersion('v2.6-kri.1 (433-c58f29e-release)'), d: shortVersion('v2.7-debug'), e: shortVersion('') }));
     ok(r.s === 'v2.6-kri.1' && r.d === 'v2.7-debug' && r.e === '', 'older long versions are shortened: ' + JSON.stringify(r));
     r = await p.evaluate(() => [...document.querySelectorAll('#view-overview > section')].map((x) => x.id || x.getAttribute('aria-labelledby')));
-    ok(r.join() === 'hero,h-modules,h-env,h-settings,h-srp,h-diag', 'overview order: status, modules, device, settings, resetprop, diagnostics: ' + r);
+    ok(r.join() === 'hero,h-modules,h-settings,h-env,h-srp,h-diag', 'overview order: status, modules, settings, device, resetprop, diagnostics: ' + r);
+    r = await p.evaluate(() => ({ m: document.getElementById('fold-modules').open, e: document.getElementById('fold-env').open, ms: document.getElementById('v-modules-sub').textContent, es: document.getElementById('v-env-sub').textContent, n: document.getElementById('v-modules-count').textContent }));
+    ok(!r.m && !r.e && r.ms === 'LSPosed · ZN Module' && r.es === 'KernelSU · ColorOS 16.0 · SDK 36' && r.n === '2', 'modules and device start folded and name what is inside: ' + JSON.stringify(r));
+    await p.click('#fold-env > summary');
+    ok(await p.evaluate(() => document.getElementById('fold-env').open && document.getElementById('v-kernel').getBoundingClientRect().height > 0), 'tapping the device button opens it');
     r = await p.evaluate(() => ({ srp: document.getElementById('v-srp-state').closest('summary') !== null, watch: document.getElementById('v-watch-state').closest('summary') !== null, open: document.querySelectorAll('details.more[open]').length }));
     ok(r.srp && r.watch && r.open === 0, 'key values stay in the folded summaries: ' + JSON.stringify(r));
     await ctx.close();

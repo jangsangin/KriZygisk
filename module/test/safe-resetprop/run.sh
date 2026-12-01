@@ -225,9 +225,12 @@ cp "$T/t3/work/spoof.prop" "$C/work/spoof.prop"
 start=$(date +%s); run boot; took=$(( $(date +%s) - start ))
 [ "$(writes)" = 0 ] && [ "$(st state)" = off ] && [ "$took" -le 1 ] && ! grep -q '^READ' "$C/log" \
   && ok "10 default OFF with a legacy spoof.prop: zero writes, zero reads, no waiting" || bad "10 writes=$(writes) state=$(st state)"
-SHIM="$HERE/../../src/spoof-props.sh"
-MOCK_DB="$C/db" MOCK_LOG="$C/log" SRP_WORK_DIR="$C/work" SRP_PROC="$C/proc" PATH="$T/bin:$PATH" "$SHELL_UNDER_TEST" "$SHIM" late >/dev/null 2>&1
-[ "$(writes)" = 0 ] && [ -f "$C/work/spoof.prop" ] && ok "10 the loader's spoof-props.sh shim: legacy list not applied, user file kept" || bad "10 shim"
+# The loader starts this script itself at the service stage ("late" -> "boot"); no shim, and no
+# file that would read the legacy list ships.
+STAGE="$HERE/../../../loader/src/ptracer/stage.cpp"
+grep -q 'moddir + "/safe-resetprop.sh"' "$STAGE" && grep -q 'run_shell_script(moddir, script, "boot", async)' "$STAGE" \
+  && [ ! -e "$HERE/../../src/spoof-props.sh" ] && [ -f "$C/work/spoof.prop" ] \
+  && ok "10 the loader runs safe-resetprop.sh boot directly; no spoof-props.sh ships, user file kept" || bad "10 loader call"
 
 # 11. The status never says applied when nothing was written.
 setup t11 "$ONEPLUS" "ro.debuggable=0

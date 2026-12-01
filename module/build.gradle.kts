@@ -56,7 +56,7 @@ androidComponents.onVariants { variant ->
         into(moduleDir)
         from("${rootProject.projectDir}/README.md")
         from("$projectDir/src") {
-            exclude("module.prop", "customize.sh", "spoof-props.sh", "safe-resetprop.sh", "uninstall.sh", "diagnostics.sh")
+            exclude("module.prop", "customize.sh", "spoof-props.sh", "safe-resetprop.sh", "uninstall.sh", "diagnostics.sh", "webroot/icon.svg", "webroot/kernelsu.js")
             filter<FixCrLfFilter>("eol" to FixCrLfFilter.CrLf.newInstance("lf"))
         }
         from("$projectDir/src") {
@@ -70,7 +70,7 @@ androidComponents.onVariants { variant ->
             )
         }
         from("$projectDir/src") {
-            include("customize.sh", "spoof-props.sh", "safe-resetprop.sh", "uninstall.sh", "diagnostics.sh")
+            include("customize.sh", "safe-resetprop.sh", "uninstall.sh", "diagnostics.sh")
             val tokens = mapOf(
                 "DEBUG" to if (buildTypeLowered == "debug") "true" else "false",
                 "MIN_APATCH_VERSION" to "$minAPatchVersion",
@@ -105,21 +105,50 @@ androidComponents.onVariants { variant ->
                     .joinToString(separator = "\n", postfix = "\n")
             )
 
-            // Release WebUI ships without indentation, blank lines and comments (the sources stay
-            // readable). Line-based on purpose: every line keeps its line break, so JavaScript's
-            // automatic semicolons and the HTML templates' whitespace between tags read the same.
+            // One page script: the KernelSU bridge (kernelsu.js) goes in front of script.js and the
+            // separate file and its <script> tag are dropped. Both were classic scripts sharing one
+            // global scope, so the result is the same; one file less on the device.
+            val webroot = moduleDir.get().dir("webroot").asFile
+            val pageScript = File(webroot, "script.js")
+            pageScript.writeText(File(projectDir, "src/webroot/kernelsu.js").readText().trimEnd() + "\n" + pageScript.readText())
+            val page = File(webroot, "index.html")
+            page.writeText(page.readText().replace("  <script src=\"kernelsu.js\"></script>\n", ""))
+            check(!page.readText().contains("kernelsu.js")) { "index.html still loads kernelsu.js" }
+
             if (buildTypeLowered == "release") {
-                val webroot = moduleDir.get().dir("webroot").asFile
+                // JavaScript and CSS go through esbuild (pinned; names at the top level stay, UTF-8
+                // text stays as is). Without node/npx the line-based squeeze below is used instead:
+                // larger, same behaviour.
+                fun esbuild(f: File): Boolean = try {
+                    val out = File(f.path + ".min")
+                    val r = providers.exec {
+                        commandLine("npx", "--yes", "esbuild@0.25.0", f.path, "--minify", "--charset=utf8",
+                            "--log-level=warning", "--outfile=${out.path}")
+                        isIgnoreExitValue = true
+                    }.result.get().exitValue
+                    if (r == 0 && out.length() > 0) { out.copyTo(f, overwrite = true); out.delete(); true }
+                    else { out.delete(); false }
+                } catch (e: Exception) { false }
                 fun squeeze(text: String, dropSlashComments: Boolean) = text.lines()
                     .map { it.trim() }
                     .filterNot { it.isEmpty() || (dropSlashComments && it.startsWith("//")) }
                     .joinToString(separator = "\n", postfix = "\n")
                 webroot.listFiles()?.forEach { f ->
                     when (f.extension) {
-                        "js" -> f.writeText(squeeze(f.readText(), true))
-                        "css" -> f.writeText(squeeze(f.readText().replace(Regex("/\\*[\\s\\S]*?\\*/"), ""), false))
+                        "js" -> if (!esbuild(f)) { logger.warn("esbuild unavailable: ${f.name} squeezed line by line"); f.writeText(squeeze(f.readText(), true)) }
+                        "css" -> if (!esbuild(f)) f.writeText(squeeze(f.readText().replace(Regex("/\\*[\\s\\S]*?\\*/"), ""), false))
                         "html" -> f.writeText(squeeze(f.readText().replace(Regex("<!--[\\s\\S]*?-->"), ""), true))
                     }
+                }
+
+                // Installed shell scripts ship without whole-line comments and blank lines (the
+                // shebang stays; no script has a here-document). customize.sh and verify.sh run
+                // only at install time and keep theirs.
+                moduleDir.get().asFile.listFiles()?.filter { it.extension == "sh" && it.name !in setOf("customize.sh", "verify.sh") }?.forEach { f ->
+                    val lines = f.readLines()
+                    check(lines.none { Regex("<<-?\\s*['\"]?[A-Za-z_]+").containsMatchIn(it.substringBefore('#')) }) { "${f.name}: here-document" }
+                    f.writeText(lines.filterIndexed { i, l -> (i == 0 && l.startsWith("#!")) || !(l.isBlank() || l.trimStart().startsWith("#")) }
+                        .joinToString(separator = "\n", postfix = "\n"))
                 }
             }
 

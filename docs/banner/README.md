@@ -6,16 +6,17 @@ fetches it through the `banner=` URL in module.prop (raw GitHub, `master`), so i
 the module ZIP and a change shows up on cards only after it reaches `master`.
 
 The name and the icon keep the size and horizontal place of the first cover (1672x941; name
-x 538-1218 at the same width, icon 250 px at x 1272). The icon is lowered by `DY` = 140 px, the
-name by `DY_NAME` = 55 px: on the owner's card (developer lines on, RU; measured from a
-screenshot, cover scale 0.824) the name then sits between the author line and the update URL,
-right of the short ID / version-code / "update JSON:" lines. The double helix is drawn brighter
+x 538-1218 at the same width, icon 250 px at x 1272). The icon is lowered by `DY` = 140 px. The
+name keeps its bottom edge just above the update URL on the owner's card (developer lines on,
+RU; measured from a screenshot, cover scale 0.824) and is 1.6x the first cover's size, right-
+aligned before the icon: the owner allowed twice the height, and 2x would be twice as long and
+run into the icon. The double helix is drawn brighter
 and with rungs.
 
 | | first cover | now |
 |---|---|---|
 | size | 1672x941 | 1672x941 |
-| bytes | 318452 | 262910 |
+| bytes | 318452 | 261462 |
 
 Safe zones: KernelSU Next draws the banner behind the whole card (`ContentScale.Crop`, alpha 0.18,
 fade to the bottom); the text column takes the left 80 %, the switch sits top right, buttons at the

@@ -1,0 +1,88 @@
+name: Release
+run-name: Release ${{ github.ref_name }} by ${{ github.actor }}
+
+# Manual only (Actions -> Release -> Run workflow). Builds the release ZIP of the chosen branch
+# and publishes a GitHub release: tag = verName from build.gradle.kts, notes from
+# docs/release-notes/<tag>.md, assets = the release ZIP and its .sha256. An existing release
+# for that tag is never touched: bump verName first.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Tag and notes
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$(sed -n 's/^val verName by extra("\(v[^"]*\)").*/\1/p' build.gradle.kts | head -n 1)
+          [ -n "$tag" ] || { echo "::error::verName not found in build.gradle.kts"; exit 1; }
+          notes="docs/release-notes/$tag.md"
+          [ -s "$notes" ] || { echo "::error::$notes is missing"; exit 1; }
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::error::release $tag already exists; bump verName for a new release"; exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "notes=$notes" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: "21"
+
+      - name: Android SDK 37, NDK 27.2
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.2.12479018" > /dev/null
+
+      - name: Rust nightly and cargo-ndk
+        run: |
+          rustup toolchain install nightly --profile minimal -c rust-src -t aarch64-linux-android,x86_64-linux-android,armv7-linux-androideabi
+          rustup override set nightly
+
+      - name: Install cargo-ndk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+
+      - name: Build release ZIP
+        id: build
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon zipRelease
+          cd module/build/outputs/release
+          set -- KriZygisk-v*-release.zip
+          [ "$#" = 1 ] && [ -f "$1" ] || { echo "::error::expected exactly one release ZIP"; exit 1; }
+          sha256sum -c "$1.sha256"
+          echo "zip=$PWD/$1" >> "$GITHUB_OUTPUT"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          NOTES: ${{ steps.meta.outputs.notes }}
+          ZIP: ${{ steps.build.outputs.zip }}
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" "$ZIP" "$ZIP.sha256" \
+            --target "$GITHUB_SHA" --title "🧬 KriZygisk $TAG" --notes-file "$NOTES" --latest
+          gh release view "$TAG" --json url --jq .url

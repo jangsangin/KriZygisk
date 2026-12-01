@@ -641,13 +641,12 @@ void HookContext::hook_zygote_jni() {
     // fnPtr, which hook_jni_methods skips (and restore_zygote_hook skips again).
     static_assert(std::size(zygote_sigs) == std::tuple_size_v<decltype(zygote_methods)>);
     {
+        static constexpr auto kAosp = zygote_variants_enabled(zygote_sigs, false);
+        static constexpr auto kOneUi = zygote_variants_enabled(zygote_sigs, true);
         char oneui[PROP_VALUE_MAX] = {};
-        const bool is_oneui = __system_property_get("ro.build.version.oneui", oneui) > 0;
+        const auto &enabled = __system_property_get("ro.build.version.oneui", oneui) > 0 ? kOneUi : kAosp;
         for (size_t i = 0; i < zygote_methods.size(); i++) {
-            if (!zygote_variant_enabled(zygote_sigs[i].variant, is_oneui)) {
-                zygote_methods[i].fnPtr = nullptr;
-                LOGV("zygote JNI variant %s not used on this device", zygote_sigs[i].variant);
-            }
+            if (!enabled[i]) zygote_methods[i].fnPtr = nullptr;
         }
     }
     hook_jni_methods(env, kZygote, zygote_methods);

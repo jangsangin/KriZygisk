@@ -202,15 +202,23 @@ function emit(s, w, ind,   k) {
   while (clen(s) > w) { k = cut1(s, w); print substr(s, 1, k); s = substr(s, k + 1); sub(/^ +/, "", s); s = ind s }
   print s
 }'
-# One summary row: marker, label padded to 16 characters, value wrapped under itself.
-row() {
-  LC_ALL=C awk -v w="$W" -v m="$1" -v lab="$2" -v val="$3" "$AWKLIB"'
-    BEGIN { pad = lab; while (clen(pad) < 16) pad = pad " "; head = m " " pad " "; ind = sprintf("%" clen(head) "s", "")
-      emit(head val, w, ind) }'
-}
-# Free text wrapped at spaces (or / ; , _ . - inside long tokens), continuation lines indented.
+# The output is rendered by one awk at the end (one process instead of one per row): row and
+# wrap only tag their lines, plain lines pass through.
+# R<TAB>marker<TAB>label<TAB>value: label padded to 16 characters, value wrapped under itself.
+# W<TAB>indent<TAB>text: free text wrapped at spaces (or / ; , _ . - inside long tokens),
+# continuation lines indented.
+row() { printf 'R\t%s\t%s\t%s\n' "$1" "$2" "$3"; }
 wrap() {  # indent
-  LC_ALL=C awk -v w="$W" -v ind="${1:-}" "$AWKLIB"'{ gsub(/\r/, ""); emit($0, w, ind) }'
+  while IFS= read -r l || [ -n "$l" ]; do printf 'W\t%s\t%s\n' "${1:-}" "$l"; done
+}
+render() {
+  LC_ALL=C awk -v w="$W" "$AWKLIB"'
+    function rest(s, n,   i) { for (i = 0; i < n; i++) s = substr(s, index(s, "\t") + 1); return s }
+    { gsub(/\r/, "") }
+    /^R\t/ { split($0, f, "\t"); lab = f[3]; pad = lab; while (clen(pad) < 16) pad = pad " "
+      head = f[2] " " pad " "; ind = sprintf("%" clen(head) "s", ""); emit(head rest($0, 3), w, ind); next }
+    /^W\t/ { split($0, f, "\t"); emit(rest($0, 2), w, f[2]); next }
+    { print }'
 }
 rule() { printf '%s\n' '--------------------------------------------'; }
 
@@ -319,50 +327,52 @@ status() {
   elif [ "$UNK" = 1 ]; then RES=$(L 'частично неизвестно' 'partly unknown')
   else RES=$(L 'работает' 'working'); fi
   # --- output --------------------------------------------------------------------------------------
-  echo "KriZygisk ${ver:-?}"
-  echo "$(L 'Итог' 'Result'): $RES"
-  rule
-  row "$mon_m" Monitor "$mon_v"
-  printf '%s' "$zrows" | while IFS='|' read -r m l v; do [ -n "$m" ] && row "$m" "$l" "$v"; done
-  row "$cm" "$(L 'Перехват Zygote' 'Zygote caught by')" "$cv"
-  row "$um" "$(L 'Размонтирование' 'Unmounting')" "$uv"
-  row "$pm" "$(L 'Защита от сбоев' 'Crash protection')" "$pv"
-  row "$srm" "$(L 'Свойства OnePlus' 'OnePlus props')" "$srv"
-  echo
-  if [ -f "$msf" ]; then
-    echo "$(L 'Модули' 'Modules') ${reporter:-system_server}: $mcount"
-    if [ "$mcount" -gt 0 ] 2>/dev/null; then
-      printf '%s\n' "$mrows" | while IFS='|' read -r m st id; do [ -n "$m" ] && printf '%s %-10s %s\n' "$m" "$st" "$id" | wrap '             '; done
-    else echo "  $(L 'нет загруженных Zygisk-модулей' 'no Zygisk modules loaded')"; fi
-  else
-    echo "$(L 'Модули system_server: нет данных (ещё не сообщены)' 'Modules system_server: no data (not reported yet)')"
-  fi
-  if [ -f "$PREV/summary.txt" ]; then
-    n=0; for f in "$PREV"/*; do [ -f "$f" ] && [ "${f##*/}" != summary.txt ] && n=$((n + 1)); done
-    echo; echo "$(L "Сохранены данные прошлой загрузки: файлов $n, завершена=$(value "$PREV/summary.txt" completed)" "Previous boot evidence kept: $n file(s), completed=$(value "$PREV/summary.txt" completed)")" | wrap '  '
-  fi
-  if [ -n "$NOTES" ]; then
-    echo; echo "$(L 'Пояснение' 'Notes'):"
-    printf '%s\n' "$NOTES" | grep . | wrap '  '
-  fi
-  echo
-  rule
-  echo "$(L 'Технический журнал (хвост; полный — экспорт отчёта)' 'Technical log (tail; full log: export a report)')" | wrap '  '
-  recent=$(logcat -d -v brief -t 3000 2>/dev/null | grep -iE 'zygisk' | tail -n 12)
-  if [ -n "$recent" ]; then
-    printf '%s\n' "$recent" | wrap '    '
-  else
-    # KriZygisk logs at boot and on events only, so a log buffer that has turned over since
-    # boot holds none of its lines.
-    echo "  $(L 'строк KriZygisk в буфере журнала уже нет (буфер перезаписан с момента загрузки); «Log to dmesg» сохраняет ключевые события в журнале ядра.' "no KriZygisk lines left in the log buffer; it has turned over since boot. 'Log to dmesg' keeps the key events in the kernel log.")" | wrap '  '
-  fi
-  kernel=$(dmesg 2>/dev/null | grep 'krizygisk: ' | tail -n 5)
-  if [ -n "$kernel" ]; then
-    echo "$(L 'Журнал ядра (ключевые события):' 'Kernel log (key events):')"
-    printf '%s\n' "$kernel" | wrap '    '
-  fi
-  rule
-  echo "$(L 'Итог' 'Result'): $RES"
+  {
+    echo "KriZygisk ${ver:-?}"
+    echo "$(L 'Итог' 'Result'): $RES"
+    rule
+    row "$mon_m" Monitor "$mon_v"
+    printf '%s' "$zrows" | while IFS='|' read -r m l v; do [ -n "$m" ] && row "$m" "$l" "$v"; done
+    row "$cm" "$(L 'Перехват Zygote' 'Zygote caught by')" "$cv"
+    row "$um" "$(L 'Размонтирование' 'Unmounting')" "$uv"
+    row "$pm" "$(L 'Защита от сбоев' 'Crash protection')" "$pv"
+    row "$srm" "$(L 'Свойства OnePlus' 'OnePlus props')" "$srv"
+    echo
+    if [ -f "$msf" ]; then
+      echo "$(L 'Модули' 'Modules') ${reporter:-system_server}: $mcount"
+      if [ "$mcount" -gt 0 ] 2>/dev/null; then
+        printf '%s\n' "$mrows" | while IFS='|' read -r m st id; do [ -n "$m" ] && printf '%s %-10s %s\n' "$m" "$st" "$id" | wrap '             '; done
+      else echo "  $(L 'нет загруженных Zygisk-модулей' 'no Zygisk modules loaded')"; fi
+    else
+      echo "$(L 'Модули system_server: нет данных (ещё не сообщены)' 'Modules system_server: no data (not reported yet)')"
+    fi
+    if [ -f "$PREV/summary.txt" ]; then
+      n=0; for f in "$PREV"/*; do [ -f "$f" ] && [ "${f##*/}" != summary.txt ] && n=$((n + 1)); done
+      echo; echo "$(L "Сохранены данные прошлой загрузки: файлов $n, завершена=$(value "$PREV/summary.txt" completed)" "Previous boot evidence kept: $n file(s), completed=$(value "$PREV/summary.txt" completed)")" | wrap '  '
+    fi
+    if [ -n "$NOTES" ]; then
+      echo; echo "$(L 'Пояснение' 'Notes'):"
+      printf '%s\n' "$NOTES" | grep . | wrap '  '
+    fi
+    echo
+    rule
+    echo "$(L 'Технический журнал (хвост; полный — экспорт отчёта)' 'Technical log (tail; full log: export a report)')" | wrap '  '
+    recent=$(logcat -d -v brief -t 3000 2>/dev/null | grep -iE 'zygisk' | tail -n 12)
+    if [ -n "$recent" ]; then
+      printf '%s\n' "$recent" | wrap '    '
+    else
+      # KriZygisk logs at boot and on events only, so a log buffer that has turned over since
+      # boot holds none of its lines.
+      echo "  $(L 'строк KriZygisk в буфере журнала уже нет (буфер перезаписан с момента загрузки); «Log to dmesg» сохраняет ключевые события в журнале ядра.' "no KriZygisk lines left in the log buffer; it has turned over since boot. 'Log to dmesg' keeps the key events in the kernel log.")" | wrap '  '
+    fi
+    kernel=$(dmesg 2>/dev/null | grep 'krizygisk: ' | tail -n 5)
+    if [ -n "$kernel" ]; then
+      echo "$(L 'Журнал ядра (ключевые события):' 'Kernel log (key events):')"
+      printf '%s\n' "$kernel" | wrap '    '
+    fi
+    rule
+    echo "$(L 'Итог' 'Result'): $RES"
+  } | render
   [ "$ERR" = 1 ] && return 1
   return 0
 }

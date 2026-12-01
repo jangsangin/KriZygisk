@@ -257,3 +257,21 @@ YukiPLT's own regressions pass 73/73 at `289d10b` and 76/76 at `192e931`. Releas
 This is a correctness update; no speed or memory change is claimed, and no device run of the
 new ELF cases was made.
 
+
+## Action output, automatic OnePlus resetprop, cover (after `da63dff`)
+
+KriZygisk-only changes, no upstream code involved:
+
+- Action (`diagnostics.sh status`): written for KernelSU Next's Action screen, which shows stdout
+  as one wrapped monospace text, drops stderr and renders no ANSI. A summary comes first (one row
+  per check with a plain `+ ! x ? -` marker), then notes, then the log tail apart, and the overall
+  result again as the last line; Russian follows the system locale. All rows go through one awk
+  process at the end. Exit status 1 only when something is broken.
+- Safe resetprop for OnePlus runs by itself once per boot after `sys.boot_completed`
+  (boot-completed.sh, or the Magisk `resetprop -w` chain): lock, one pass, no wait loop, no
+  config switch, skipped in Safe mode, read back with both resetprop and getprop. The WebUI card
+  and its strings are gone; the Action shows the last pass.
+- `banner.png`: the first cover's name and icon at the same size, lowered, with a clearer helix,
+  drawn from `docs/banner/build_svg.py`; `docs/banner/preview.js` lists overlaps over 24 card
+  shapes. It is served from `master` via the `banner=` URL and is not in the module ZIP.
+- `docs/perf/`: an owner-run, read-only measurement pass for comparing providers on the phone.

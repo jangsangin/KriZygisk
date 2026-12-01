@@ -3,6 +3,9 @@
 # Keep it short: Telegram allows 1024 visible characters in a caption; bullets are dropped from the
 # end of the longest section if the post is too long (title, footer and links are always kept).
 @title 🧬 KriZygisk — новый релиз!
+## 🛟 Защита от бутлупа
+- Две незавершённые загрузки подряд — и следующая идёт без Zygisk, модуль не отключается целиком
+- В WebUI видно «Безопасный режим» и кнопка «Попробовать снова»
 ## 🍃 Легче в памяти
 - Освободившаяся память возвращается системе, когда демон и монитор простаивают
 - В простое один рабочий поток вместо двух, у служебных потоков стек в 8 раз меньше

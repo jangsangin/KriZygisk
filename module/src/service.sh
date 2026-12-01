@@ -5,6 +5,8 @@ MODDIR=${0%/*}
 if [ -z "$KSU" ] && [ -z "$APATCH" ] && command -v resetprop >/dev/null 2>&1; then
   (resetprop -w sys.boot_completed 0 && sh "$MODDIR/diagnostics.sh" boot-completed) >/dev/null 2>&1 &
 fi
+# Safe mode (boot guard): this boot runs without Zygisk.
+sh "$MODDIR/diagnostics.sh" safe-now >/dev/null 2>&1 && exit 0
 if [ -x "$MODDIR/bin/zygisk-ptrace64" ]; then
   exec "$MODDIR/bin/zygisk-ptrace64" stage service "$@"
 elif [ -x "$MODDIR/bin/zygisk-ptrace32" ]; then

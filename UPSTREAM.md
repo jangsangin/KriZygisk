@@ -191,6 +191,17 @@ upstream authors.
      library staying loaded in apps); the report says why its log section is empty (the log
      buffer turned over since boot) and keeps the `krizygisk:` kernel-log lines (`dmesg.txt`).
 
+19. **Boot guard (safe mode).** A field report: a bootloop on v2.6-kri.1 until the root manager
+   disabled the whole module after four reboots (the tester later found the ROM/kernel combination
+   bootloops on its own). `diagnostics.sh` now counts boots in a row that ran KriZygisk and never
+   reached boot-completed; after two, `post-fs-data.sh` (`guard`) starts the next boot without
+   Zygisk, and the later stages (`safe-now`) stay out too. The evidence of the failed boots is kept
+   (`prev_boot`), the card and the runtime status say "Safe mode", the WebUI shows it with a "Try
+   again" button (`guard-clear`), and a reinstall clears it. Boots in safe mode do not count;
+   `boot_guard=0` turns the guard off. Crash protection (item 14) still handles a single module
+   that crashes Zygote; the guard covers what it cannot attribute. Tests:
+   `module/test/diagnostics/run.sh` (ash and mksh), WebUI suite.
+
 ## Credits
 
 NeoZygisk — JingMatrix and contributors. NyaZygisk — NkBe and contributors. KriZygisk adds the

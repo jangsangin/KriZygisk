@@ -104,6 +104,10 @@ const I18N = {
     target: "Цель",
     by_author: "Автор:",
     reloaded: "Обновлено",
+    safe_title: "Безопасный режим",
+    safe_hint: "Zygisk выключен: {n} загрузки подряд не завершились. Отчёт сохранит их следы.",
+    safe_retry: "Попробовать снова",
+    safe_cleared: "После перезагрузки KriZygisk запустится снова",
     saved: "Сохранено",
     load_failed: "Не удалось прочитать состояние модуля",
     save_failed: "Не удалось сохранить настройку",
@@ -281,6 +285,10 @@ const I18N = {
     target: "Target",
     by_author: "by",
     reloaded: "Reloaded",
+    safe_title: "Safe mode",
+    safe_hint: "Zygisk is off: {n} boots in a row did not complete. A report keeps their evidence.",
+    safe_retry: "Try again",
+    safe_cleared: "KriZygisk starts again after a reboot",
     saved: "Saved",
     load_failed: "Failed to read module status",
     save_failed: "Failed to save setting",
@@ -458,6 +466,10 @@ const I18N = {
     target: "الهدف",
     by_author: "بواسطة",
     reloaded: "تم التحديث",
+    safe_title: "الوضع الآمن",
+    safe_hint: "Zygisk متوقف: لم تكتمل {n} عمليات إقلاع متتالية. يحتفظ التقرير بآثارها.",
+    safe_retry: "حاول مرة أخرى",
+    safe_cleared: "سيعمل KriZygisk مجددًا بعد إعادة التشغيل",
     saved: "تم الحفظ",
     load_failed: "تعذّرت قراءة حالة الوحدة",
     save_failed: "تعذّر حفظ الإعداد",
@@ -635,6 +647,10 @@ const I18N = {
     target: "目标",
     by_author: "作者",
     reloaded: "已刷新",
+    safe_title: "安全模式",
+    safe_hint: "Zygisk 已关闭：连续 {n} 次启动未完成。报告会保留相关记录。",
+    safe_retry: "重试",
+    safe_cleared: "重启后 KriZygisk 将再次启动",
     saved: "已保存",
     load_failed: "读取模块状态失败",
     save_failed: "保存设置失败",
@@ -868,6 +884,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
   $("btn-report").addEventListener("click", createReport);
+  $("btn-safe-retry").addEventListener("click", clearSafeMode);
   $("exclude-unmount").addEventListener("change", (event) => {
     saveToggle(event.target, "exclude_unmount");
   });
@@ -1373,6 +1390,7 @@ function parseSectionOutput(stdout) {
     asb: decodeBase64Utf8(sections.ASB || ""),
     mem: decodeBase64Utf8(sections.MEM || ""),
     monitorMode: decodeBase64Utf8(sections.MM || "").trim(),
+    guard: decodeBase64Utf8(sections.BG || ""),
   };
 }
 
@@ -1456,6 +1474,8 @@ function unifiedStatusCommand() {
     `  base64 < ${CONFIG_DIR}/crash_protection.status 2>/dev/null`,
     '  echo "---MS---"',
     `  base64 < ${CONFIG_DIR}/modules.status 2>/dev/null`,
+    '  echo "---BG---"',
+    `  base64 < ${CONFIG_DIR}/boot_guard.status 2>/dev/null`,
     '  echo "---MM---"',
     `  base64 < ${CONFIG_DIR}/monitor_mode 2>/dev/null`,
     '  echo "---MEM---"',
@@ -1536,6 +1556,7 @@ async function refresh(showSuccessToast) {
       moduleStatus: parseModuleStatus(sections.moduleStatus, sections.crash),
       mem: parseMemory(sections.mem),
       monitorMode: sections.monitorMode,
+      guard: parseProp(sections.guard),
     };
     renderOverview();
 
@@ -1614,6 +1635,7 @@ function renderOverview() {
   renderStatus("v-zygote", zygote.status);
   renderStatus("v-daemon", daemon.status);
   renderHero(overallTone(monitor, zygote.status, daemon.status));
+  renderSafeMode(snapshot.guard || {});
 
   renderModules(modules);
   renderWatch(snapshot.watch);
@@ -1657,6 +1679,32 @@ function renderMemory(m) {
   el.hidden = false;
 }
 
+// Boot guard (diagnostics.sh): this boot runs without Zygisk after boots that did not complete.
+function renderSafeMode(g) {
+  const safe = g.state === "safe";
+  $("v-safe").hidden = !safe;
+  if (!safe) return;
+  const n = /^\d{1,3}$/.test(String(g.failed_boots || "")) ? g.failed_boots : "2";
+  $("hero").className = "hero tone-warn";
+  $("hero-title").textContent = t("safe_title");
+  $("hero-sub").textContent = t("safe_hint", { n });
+}
+
+async function clearSafeMode() {
+  const exec = getExec();
+  const button = $("btn-safe-retry");
+  if (!exec || button.disabled) return;
+  button.disabled = true;
+  try {
+    const result = await exec(`sh ${MODULE_DIR}/diagnostics.sh guard-clear`);
+    const good = result.code === 0;
+    if (good) $("v-safe").hidden = true;
+    showToast(good ? "safe_cleared" : "load_failed", !good);
+  } finally {
+    button.disabled = false;
+  }
+}
+
 function renderFailure() {
   renderStatus("v-monitor", "unknown");
   renderStatus("v-zygote", "unknown");
@@ -1677,6 +1725,7 @@ function renderFailure() {
   renderSrp({});
   renderHiding({});
   renderMemory(null);
+  renderSafeMode({});
 }
 
 // kernel_hiding.status: fixed codes from the daemon; the SUSFS version is shown only when it has

@@ -18,8 +18,8 @@ const MEM = 'zygisk-ptrace64 1180\nzygiskd64 1720\nzygiskd64-lsposed 650\nnot-ou
 const APPS = 'package:com.example.app\npackage:org.very.long.package.name.that.keeps.going.and.going.forever.app\npackage:com.shared.one\n---UIDS---\ncom.example.app 10123\norg.very.long.package.name.that.keeps.going.and.going.forever.app 10124\ncom.shared.one 10200\ncom.shared.two 10200\nandroid 1000\n';
 
 function statusOut(o) {
-  o = Object.assign({ prop: PROP, root: 'root=KernelSU\nversion_text=ksud 1.0.0\n', rom: 'ro.build.version.oplusrom.display=ColorOS 16.0\n', config: 'exclude_apps=com.example.app\n', modules: MODULES, watch: WATCH_OK, srp: SRP_OK, asb: '', kh: '', cp: '', ms: '', mm: '', mem: MEM }, o || {});
-  return ['PROP', 'ROOT', 'ROM', 'ASB', 'CONFIG', 'MODULES', 'WATCH', 'SRP', 'KH', 'CP', 'MS', 'MM', 'MEM'].map((k) => `---${k}---\n${o[k.toLowerCase()] ? b64(o[k.toLowerCase()]) : ''}`).join('\n') + '\n';
+  o = Object.assign({ prop: PROP, root: 'root=KernelSU\nversion_text=ksud 1.0.0\n', rom: 'ro.build.version.oplusrom.display=ColorOS 16.0\n', config: 'exclude_apps=com.example.app\n', modules: MODULES, watch: WATCH_OK, srp: SRP_OK, asb: '', kh: '', cp: '', ms: '', bg: '', mm: '', mem: MEM }, o || {});
+  return ['PROP', 'ROOT', 'ROM', 'ASB', 'CONFIG', 'MODULES', 'WATCH', 'SRP', 'KH', 'CP', 'MS', 'BG', 'MM', 'MEM'].map((k) => `---${k}---\n${o[k.toLowerCase()] ? b64(o[k.toLowerCase()]) : ''}`).join('\n') + '\n';
 }
 
 async function open(browser, opt) {
@@ -461,6 +461,16 @@ async function open(browser, opt) {
     const g = await open(browser, { storage: { 'krizygisk.lang': 'en' }, status: { mm: 'exec_gate\n', prop: PROP.replace('monitor_status=running', 'monitor_status=tracing') } });
     ok(await g.p.evaluate(() => document.getElementById('v-monitor').textContent === 'Exec gate' && document.getElementById('v-monitor').classList.contains('value-good')), 'exec gate shown instead of tracing');
     await g.ctx.close();
+    const sm = await open(browser, { storage: { 'krizygisk.lang': 'en' }, status: { bg: 'schema=1\nstate=safe\nfailed_boots=2\nlimit=2\n' } });
+    let q = await sm.p.evaluate(() => ({ shown: !document.getElementById('v-safe').hidden, cls: document.getElementById('hero').className, title: document.getElementById('hero-title').textContent, sub: document.getElementById('hero-sub').textContent }));
+    ok(q.shown && /tone-warn/.test(q.cls) && q.title === 'Safe mode' && /2 boots in a row/.test(q.sub), 'safe mode hero: ' + JSON.stringify(q));
+    await sm.p.click('#btn-safe-retry'); await sm.p.waitForTimeout(150);
+    q = await sm.p.evaluate(() => ({ cmd: window.__cmds.some((c) => /diagnostics\.sh guard-clear$/.test(c)), hidden: document.getElementById('v-safe').hidden }));
+    ok(q.cmd && q.hidden, 'Try again runs guard-clear: ' + JSON.stringify(q));
+    await sm.ctx.close();
+    const am = await open(browser, { status: { bg: 'schema=1\nstate=armed\nfailed_boots=1\n' } });
+    ok(await am.p.evaluate(() => document.getElementById('v-safe').hidden), 'no safe-mode block when armed');
+    await am.ctx.close();
     const n = await open(browser, { status: { mem: '' } });
     ok(await n.p.evaluate(() => document.getElementById('v-mem').hidden), 'no memory line without readings');
     await n.ctx.close();

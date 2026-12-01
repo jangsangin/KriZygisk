@@ -1409,3 +1409,5 @@ html[data-theme="glass"] details.more > summary {
   background: var(--glass-inner);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
+.hero-safe { margin-top: 0; }
+.hero-safe[hidden] { display: none; }

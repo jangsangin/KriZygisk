@@ -211,6 +211,16 @@ elif [ "$ARCH" = "riscv64" ]; then
   mv "$MODPATH/bin/libzygisk_ptrace.so" "$MODPATH/bin/zygisk-ptrace64"
 fi
 
+# A new install is a new attempt: leave the boot guard's safe mode and forget earlier failed
+# boots (the evidence of them stays in /data/adb/krizygisk/diag/prev_boot).
+if [ -f /data/adb/krizygisk/safe_mode ]; then
+  rm -f /data/adb/krizygisk/safe_mode
+  ui_print "- Safe mode from earlier failed boots cleared; KriZygisk starts after the reboot"
+fi
+if [ -f /data/adb/krizygisk/diag/boot.state ]; then
+  sed -i 's/^failed=.*/failed=0/' /data/adb/krizygisk/diag/boot.state 2>/dev/null
+fi
+
 ui_print "- Setting permissions"
 set_perm_recursive "$MODPATH/bin" 0 0 0755 0755
 set_perm_recursive "$MODPATH/lib" 0 0 0755 0644 u:object_r:system_lib_file:s0

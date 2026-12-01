@@ -31,7 +31,7 @@ D="$T/kz/diag"
 
 # Boot 1: first capture creates the state, nothing to keep.
 run capture
-ok "state created" '[ "$(cat "$D/boot.state")" = "$(printf "boot_id=id-1\ncompleted=0")" ]'
+ok "state created" '[ "$(cat "$D/boot.state")" = "$(printf "boot_id=id-1\ncompleted=0\nfailed=0\nactive=1")" ]'
 ok "no previous evidence on first boot" '[ ! -d "$D/prev_boot" ]'
 ok "diag dir is private" '[ "$(stat -c %a "$D")" = 700 ]'
 # Boot 1 never completes; it leaves pstore and an app tombstone behind.
@@ -100,6 +100,36 @@ ok "status shows kernel-log key events only" 'grep -q "krizygisk: daemon v2.7 st
 rm -rf "$T/x"; arc=$(run export); mkdir -p "$T/x" && tar -xzf "$arc" -C "$T/x"
 ok "report keeps the kernel-log key events" 'grep -q "krizygisk: daemon v2.7 started" "$T"/x/report-*/dmesg.txt && ! grep -q noise "$T"/x/report-*/dmesg.txt'
 ok "usage error" '! run bogus 2>/dev/null'
+
+# Boot guard: two KriZygisk boots in a row that never complete put the next boot in safe mode.
+rm -rf "$T/kz"; mkdir -p "$T/mp"
+printf 'id=zygisksu\nname=KriZygisk\nversion=v2.7\ndescription=[🟢 KriZygisk · 🛰️ Monitor ✅ · 🧬 Zygote 64-bit ✅]\n' > "$T/mp/module.prop"
+printf 'description=x\nmonitor_status=tracing\nzygote_64_status=injected\ndaemon_64_status=running\n' > "$T/work/module.prop"
+printf 'anonymous_memory=1\n' > "$T/work/config.prop"
+export KZ_MODULE_PROP="$T/mp/module.prop"
+boot() { echo "$1" > "$T/boot_id"; run capture; if run guard; then echo safe; else echo normal; fi; }
+ok "boot 1 normal" '[ "$(boot b1)" = normal ]'
+ok "boot 2 normal (1 failed)" '[ "$(boot b2)" = normal ] && grep -qx "failed=1" "$D/boot.state"'
+ok "boot 3 safe after 2 failed boots" '[ "$(boot b3)" = safe ] && [ -f "$T/kz/safe_mode" ] && run safe-now'
+ok "guard status says safe" 'grep -qx "state=safe" "$T/work/boot_guard.status" && grep -qx "failed_boots=2" "$T/work/boot_guard.status"'
+ok "card says safe mode and names Monitor" 'grep -q "^description=\[🟠 KriZygisk · 🛰️ Monitor ⏸ · 🛟 Safe mode: 2 boots did not complete\]$" "$T/mp/module.prop" && grep -qx "version=v2.7" "$T/mp/module.prop"'
+ok "runtime status says stopped" 'grep -qx monitor_status=stopped "$T/work/module.prop" && grep -qx zygote_64_status=not_injected "$T/work/module.prop" && grep -qx daemon_64_status=stopped "$T/work/module.prop"'
+ok "failed boots kept as evidence" 'grep -qx "completed=0" "$D/prev_boot/summary.txt"'
+out=$(run status)
+ok "status explains safe mode" 'grep -q "SAFE MODE: Zygisk is off because 2 boots in a row did not complete" <<<"$out"'
+run boot-completed
+ok "safe mode is sticky across a completed boot" '[ "$(boot b4)" = safe ]'
+run boot-completed
+ok "safe boots that fail do not count" 'echo b5 > "$T/boot_id"; run capture; grep -qx "failed=0" "$D/boot.state"'
+ok "later stages see safe mode only in this boot" 'run guard; run safe-now && echo b6 > "$T/boot_id" && ! run safe-now'
+msg=$(run guard-clear)
+ok "clear leaves safe mode" '[ ! -f "$T/kz/safe_mode" ] && grep -q "starts again after the next reboot" <<<"$msg" && grep -qx "state=armed" "$T/work/boot_guard.status"'
+ok "after clear the next boot is normal" '[ "$(boot b7)" = normal ]'
+run boot-completed
+ok "a completed boot resets the count" '[ "$(boot b8)" = normal ] && grep -qx "failed=0" "$D/boot.state"'
+printf 'boot_guard=0\n' > "$T/work/config.prop"
+boot b9 >/dev/null; boot b10 >/dev/null
+ok "boot_guard=0 never enters safe mode" '[ "$(boot b11)" = normal ] && grep -qx "failed=3" "$D/boot.state"'
 
 echo "diagnostics: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

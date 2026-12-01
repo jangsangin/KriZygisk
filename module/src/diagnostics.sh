@@ -4,6 +4,10 @@
 #   diagnostics.sh capture         post-fs-data: keep evidence of the previous boot when it
 #                                  ended badly (did not complete, or Zygote/system_server crashed)
 #   diagnostics.sh boot-completed  mark this boot as completed
+#   diagnostics.sh guard           post-fs-data, after capture: exit 0 when this boot must run
+#                                  without Zygisk (boot guard / safe mode), 1 otherwise
+#   diagnostics.sh safe-now        exit 0 when this boot runs in safe mode (later boot stages)
+#   diagnostics.sh guard-clear     leave safe mode; KriZygisk starts again after a reboot
 #   diagnostics.sh status          human-readable status (the Action button)
 #   diagnostics.sh export          build a report archive in /sdcard/Download (on request only)
 #
@@ -24,6 +28,13 @@ DOWNLOAD_DIR="${KZ_DOWNLOAD_DIR:-/sdcard/Download}"
 STATE="$DIAG/boot.state"
 PREV="$DIAG/prev_boot"
 MAX_PSTORE_BYTES=2097152
+# Boot guard: after this many boots in a row that ran KriZygisk and never completed, the next
+# boot starts without Zygisk (safe mode) and stays so until the user tries again or reinstalls.
+# It acts before the root manager's own bootloop protection disables the whole module, keeps
+# the evidence of the failed boots and says why. boot_guard=0 in config.prop turns it off.
+SAFE="$DIAG_ROOT/safe_mode"
+GUARD_LIMIT=2
+MODULE_PROP="${KZ_MODULE_PROP:-${0%/*}/module.prop}"
 
 boot_id() { cat "$BOOT_ID_FILE" 2>/dev/null; }
 
@@ -48,12 +59,28 @@ zygote_tombstones() {
   done
 }
 
+write_state() {
+  { echo "boot_id=$1"; echo "completed=$2"; echo "failed=$3"; echo "active=$4"; } > "$STATE.tmp" && mv "$STATE.tmp" "$STATE"
+}
+
 capture() {
   prepare || return 0
   now_id=$(boot_id)
   prev_id=$(state_get boot_id)
-  if [ -n "$prev_id" ] && [ "$prev_id" != "$now_id" ]; then
+  failed=$(state_get failed)
+  case "$failed" in ''|*[!0-9]*) failed=0 ;; esac
+  if [ "$prev_id" = "$now_id" ]; then
+    return 0
+  fi
+  if [ -n "$prev_id" ]; then
     completed=$(state_get completed)
+    # Only boots that ran KriZygisk count against it; a safe-mode boot that also failed is
+    # not its doing.
+    if [ "$completed" = "1" ]; then
+      failed=0
+    elif [ "$(state_get active)" != "0" ]; then
+      failed=$((failed + 1))
+    fi
     tombs=$(zygote_tombstones)
     if [ "$completed" != "1" ] || [ -n "$tombs" ]; then
       rm -rf "$PREV.new" && mkdir -p "$PREV.new"
@@ -74,13 +101,68 @@ capture() {
       chmod -R go-rwx "$PREV" 2>/dev/null
     fi
   fi
-  { echo "boot_id=$now_id"; echo "completed=0"; } > "$STATE.tmp" && mv "$STATE.tmp" "$STATE"
+  write_state "$now_id" 0 "$failed" 1
 }
 
 boot_completed() {
   prepare || return 0
   [ "$(state_get boot_id)" = "$(boot_id)" ] || return 0
-  { echo "boot_id=$(boot_id)"; echo "completed=1"; } > "$STATE.tmp" && mv "$STATE.tmp" "$STATE"
+  write_state "$(boot_id)" 1 0 "$(state_get active)"
+}
+
+guard_status() {
+  { echo "schema=1"; echo "state=$1"; echo "failed_boots=$2"; echo "limit=$GUARD_LIMIT"; } > "$WORK_DIR/boot_guard.status.tmp" 2>/dev/null \
+    && mv "$WORK_DIR/boot_guard.status.tmp" "$WORK_DIR/boot_guard.status" 2>/dev/null
+}
+
+# The card and the runtime status say safe mode until the monitor writes them again. The block
+# names Monitor so the monitor's parser strips it on the next normal start.
+mark_safe() {
+  card="[🟠 KriZygisk · 🛰️ Monitor ⏸ · 🛟 Safe mode: $1 boots did not complete]"
+  if [ -f "$MODULE_PROP" ]; then
+    sed "s/^description=.*/description=$card/" "$MODULE_PROP" > "$MODULE_PROP.tmp" 2>/dev/null \
+      && cat "$MODULE_PROP.tmp" > "$MODULE_PROP"
+    rm -f "$MODULE_PROP.tmp"
+  fi
+  rp="$WORK_DIR/module.prop"
+  if [ -f "$rp" ]; then
+    sed -e "s/^description=.*/description=$card/" -e 's/^monitor_status=.*/monitor_status=stopped/' \
+        -e 's/^\(zygote_[a-z0-9_]*_status\)=.*/\1=not_injected/' -e 's/^\(daemon_[a-z0-9_]*_status\)=.*/\1=stopped/' \
+        "$rp" > "$rp.tmp" 2>/dev/null && mv "$rp.tmp" "$rp"
+  fi
+}
+
+guard() {
+  prepare || return 1
+  [ "$(state_get boot_id)" = "$(boot_id)" ] || return 1
+  failed=$(state_get failed)
+  case "$failed" in ''|*[!0-9]*) failed=0 ;; esac
+  if [ ! -f "$SAFE" ]; then
+    if grep -qx 'boot_guard=0' "$WORK_DIR/config.prop" 2>/dev/null || [ "$failed" -lt "$GUARD_LIMIT" ]; then
+      guard_status armed "$failed"
+      return 1
+    fi
+    { echo "failed_boots=$failed"; echo "since=$(date +%s)"; } > "$SAFE"
+  fi
+  n=$(sed -n 's/^failed_boots=//p' "$SAFE" 2>/dev/null | head -n1)
+  write_state "$(boot_id)" 0 "$failed" 0
+  guard_status safe "${n:-$failed}"
+  mark_safe "${n:-$failed}"
+  return 0
+}
+
+safe_now() {
+  [ "$(state_get boot_id)" = "$(boot_id)" ] && [ "$(state_get active)" = "0" ]
+}
+
+guard_clear() {
+  prepare || return 1
+  rm -f "$SAFE"
+  if [ -f "$STATE" ]; then
+    write_state "$(state_get boot_id)" "$(state_get completed)" 0 "$(state_get active)"
+  fi
+  guard_status armed 0
+  echo "Safe mode cleared: KriZygisk starts again after the next reboot."
 }
 
 value() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -n1; }
@@ -90,6 +172,13 @@ status() {
   desc=$(sed -n 's/^description=//p' "$WORK_DIR/module.prop" 2>/dev/null)
   [ -n "$desc" ] && echo "$desc"
   echo
+  if [ -f "$SAFE" ]; then
+    n=$(sed -n 's/^failed_boots=//p' "$SAFE" 2>/dev/null | head -n1)
+    echo "SAFE MODE: Zygisk is off because ${n:-$GUARD_LIMIT} boots in a row did not complete."
+    echo "The evidence is kept (export a report). To try again: WebUI > Try again, or"
+    echo "reinstall KriZygisk, then reboot."
+    echo
+  fi
   mm=$(cat "$WORK_DIR/monitor_mode" 2>/dev/null)
   [ -n "$mm" ] && echo "Zygote caught by: $mm"
   kh="$WORK_DIR/kernel_hiding.status"
@@ -147,7 +236,7 @@ export_report() {
   tmp="$DIAG/report-$stamp"
   rm -rf "$tmp" && mkdir -p "$tmp" || exit 1
   status > "$tmp/status.txt" 2>&1
-  for f in kernel_hiding.status crash_protection.status modules.status watcher.status safe-resetprop.status module.prop zn_modules_state monitor_mode; do
+  for f in kernel_hiding.status crash_protection.status modules.status watcher.status safe-resetprop.status module.prop zn_modules_state monitor_mode boot_guard.status; do
     [ -f "$WORK_DIR/$f" ] && cp "$WORK_DIR/$f" "$tmp/" 2>/dev/null
   done
   grep -v '^exclude_apps=' "$WORK_DIR/config.prop" > "$tmp/config.prop" 2>/dev/null
@@ -181,5 +270,8 @@ case "$1" in
   boot-completed) boot_completed ;;
   status) status ;;
   export) export_report ;;
-  *) echo "usage: diagnostics.sh capture|boot-completed|status|export" >&2; exit 2 ;;
+  guard) guard ;;
+  safe-now) safe_now ;;
+  guard-clear) guard_clear ;;
+  *) echo "usage: diagnostics.sh capture|boot-completed|guard|safe-now|guard-clear|status|export" >&2; exit 2 ;;
 esac

@@ -37,8 +37,10 @@ use std::{
 };
 
 const AID_SYSTEM: u32 = 1000;
-/// Workers kept when idle (they block with no timeout), and the most a burst may use.
-const WORKER_POOL_MIN: usize = 2;
+/// Workers kept when idle (they block with no timeout), and the most a burst may use. Every
+/// request is short (3 s I/O timeout), and a second one arriving while the first is served
+/// starts a worker at once, so one parked worker is enough.
+const WORKER_POOL_MIN: usize = 1;
 const WORKER_POOL_SIZE: usize = 16;
 /// An extra worker leaves after this long without work.
 const WORKER_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -124,6 +126,7 @@ impl AppContext {
         self.zn_companions.lock().unwrap().clear();
         self.reap_companions();
         info!("Module snapshot refreshed: {} module(s) {:?}", count, names);
+        utils::release_free_memory();
         Ok(count)
     }
 }
@@ -240,7 +243,10 @@ fn init_crash_guard() -> (bool, crash_guard::State) {
 /// suspends a module that crashed Zygote or system_server; the module snapshot is then
 /// rebuilt without it, so the next Zygote does not load it.
 fn spawn_crash_guard(context: Arc<AppContext>, mut state: crash_guard::State) {
-    let result = thread::Builder::new().name("zygiskd-crash-guard".into()).spawn(move || {
+    let result = thread::Builder::new()
+        .name("zygiskd-crash-guard".into())
+        .stack_size(utils::DAEMON_THREAD_STACK)
+        .spawn(move || {
         let dir = Path::new(crash_guard::TOMBSTONE_DIR);
         let modules_dir = Path::new(constants::PATH_MODULES_DIR);
         let since = crash_guard::boot_epoch();
@@ -357,14 +363,17 @@ pub fn main(tmp_path: Option<&str>, self_exe: PathBuf) -> Result<()> {
     }
 
     // Bounded, elastic worker pool (pool.rs): a stalled client can never block accept(),
-    // bursts never exhaust thread limits, and an idle daemon keeps only two parked workers.
+    // bursts never exhaust thread limits, and an idle daemon keeps one parked worker. When a
+    // burst's extra workers leave, the heap they used goes back to the kernel.
     let worker_ctx = Arc::clone(&context);
-    let workers = pool::Pool::new(
+    let workers = pool::Pool::with_options(
         "zygiskd-worker",
         WORKER_POOL_MIN,
         WORKER_POOL_SIZE,
         WORKER_QUEUE_CAPACITY,
         WORKER_IDLE_TIMEOUT,
+        utils::DAEMON_THREAD_STACK,
+        Some(utils::release_free_memory),
         move |stream: UnixStream| {
             if let Err(e) = handle_connection(stream, &worker_ctx) {
                 warn!("Error handling connection: {:?}", e);
@@ -372,6 +381,8 @@ pub fn main(tmp_path: Option<&str>, self_exe: PathBuf) -> Result<()> {
         },
     );
 
+    // Start-up (module scan, memfds, status files) is done: return what it freed.
+    utils::release_free_memory();
     info!("Daemon listening on {}", DAEMON_SOCKET_PATH.get().unwrap());
 
     // Main event loop: accept and dispatch incoming connections to workers.

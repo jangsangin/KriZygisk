@@ -83,3 +83,35 @@ fn full_queue_hands_the_job_back() {
     let g2 = Arc::clone(&gate);
     thread::spawn(move || g2.wait());
 }
+
+static RETIRED: AtomicUsize = AtomicUsize::new(0);
+fn count_retire() {
+    RETIRED.fetch_add(1, Ordering::SeqCst);
+}
+
+#[test]
+fn small_stacks_run_jobs_and_retire_hook_fires_once_per_extra_worker() {
+    // A 256 KiB stack is what the daemon gives its own workers; a job that formats and
+    // allocates must run on it.
+    let gate = Arc::new(Barrier::new(5));
+    let g = Arc::clone(&gate);
+    let done = Arc::new(AtomicUsize::new(0));
+    let d = Arc::clone(&done);
+    let p = Pool::with_options("t", 1, 4, 64, Duration::from_millis(100), 256 * 1024, Some(count_retire), move |i: u32| {
+        let text: String = (0..2000).map(|n| format!("{}:{};", i, n)).collect();
+        assert!(text.len() > 1000);
+        g.wait();
+        d.fetch_add(1, Ordering::SeqCst);
+    });
+    for i in 0..4 {
+        p.submit(i).unwrap();
+    }
+    gate.wait();
+    assert!(wait_until(Duration::from_secs(2), || done.load(Ordering::SeqCst) == 4));
+    // The three extra workers leave after the idle timeout; the minimum one stays and
+    // never runs the hook.
+    assert!(wait_until(Duration::from_secs(3), || p.workers() == 1));
+    assert!(wait_until(Duration::from_secs(1), || RETIRED.load(Ordering::SeqCst) == 3));
+    thread::sleep(Duration::from_millis(300));
+    assert_eq!(RETIRED.load(Ordering::SeqCst), 3);
+}

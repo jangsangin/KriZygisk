@@ -9,7 +9,7 @@ upstream authors.
 | Fork base (default branch `master`) | `8612bc4599278de89cc093b51d42c1c864bec9c4` (tree `0140ef3a34fb349d853d9b1a5c81817c8923c262`) |
 | Direct parent | NyaZygisk by NkBe — https://github.com/HSSkyBoy/NyaZygisk (also published as Nk-Be/NyaZygisk) |
 | Original project | NeoZygisk by JingMatrix — https://github.com/JingMatrix/NeoZygisk |
-| Base version | NyaZygisk v2.6; KriZygisk versions are `v2.6-kri.N` |
+| Base version | NyaZygisk v2.6; KriZygisk versions: `v2.6-kri.1`, then its own line from `v2.7` |
 | License | GNU GPL v3.0 (unchanged; see `LICENSE`). Copyright stays with the original authors for their code. |
 
 ## Intentional differences
@@ -168,6 +168,22 @@ upstream authors.
    `zygiskd` 272,776 -> 246,392 bytes. The connection workers are an elastic pool
    (`zygiskd/src/pool.rs`): two block with no timeout when idle, up to sixteen under a burst,
    extras leave after 30 s idle (host tests: growth, bound, shrink, full queue).
+
+18. **v2.7: short version, lighter at rest, ordered WebUI.**
+   - `module.prop` carries `version=v2.7` (debug: `v2.7-debug`); the build number and commit stay
+     in the ZIP name, `versionCode` and the logs. The WebUI also shortens older long versions.
+   - The daemon parks one worker instead of two (every request is short; a second one starts
+     a worker at once). Its own threads (workers, config watcher, crash guard) get 256 KiB
+     stacks instead of std's 2 MiB; threads that run module code keep the default.
+   - Freed heap goes back to the kernel at idle points (bionic `mallopt` M_PURGE_ALL/M_PURGE,
+     looked up at run time because it is API 26+): the daemon after start, after a module
+     rescan and when a burst's extra workers leave; the monitor after each Zygote hand-off and
+     after it stops tracing init. Host test: small stacks run jobs, the retire hook fires once
+     per extra worker.
+   - WebUI overview: component states side by side, then modules, then device facts as one
+     list; the safe-resetprop result and the config watcher fold under a summary that keeps
+     their state visible. A memory line shows the PSS of KriZygisk's own processes (monitor,
+     daemon, companions), read once per open/refresh.
 
 ## Credits
 

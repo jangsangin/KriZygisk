@@ -837,6 +837,8 @@ void AppMonitor::SigChldHandler::handleParentEvent(int pid, int &status) {
         LOGI("init process safely paused, detaching");
         if (ptrace(PTRACE_DETACH, 1, 0, 0) == -1) PLOGE("detach init failed");
         monitor_.notify_init_detached();
+        // Tracing init is over: return the heap the boot's bookkeeping used.
+        release_free_memory();
         return;
     }
     // Case 3: An intermediate stub process died naturally or crashed.
@@ -1099,5 +1101,7 @@ bool AppMonitor::SigChldHandler::handleExecEvent(int pid, int &status) {
 
     // Ensure state transitions (like zygote_injected flags) are flushed to disk.
     monitor_.update_status();
+    // A zygote hand-off ends the busy part of boot (or of a zygote restart) for the monitor.
+    if (handled) release_free_memory();
     return handled;
 }

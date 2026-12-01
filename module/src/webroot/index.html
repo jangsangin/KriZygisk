@@ -82,7 +82,7 @@
         </div>
         <div class="hero-rows">
           <div class="status-row">
-            <span class="label" data-i18n="monitor">Zygote Monitor</span>
+            <span class="label" data-i18n="monitor">Monitor</span>
             <span class="value" id="v-monitor">-</span>
           </div>
           <div class="status-row">
@@ -94,6 +94,16 @@
             <span class="value" id="v-daemon">-</span>
           </div>
         </div>
+        <p class="hero-foot" id="v-mem" hidden></p>
+      </section>
+
+      <section class="card" aria-labelledby="h-modules">
+        <div class="card-title-row">
+          <h2 class="card-title" id="h-modules" data-i18n="modules">Active modules</h2>
+          <span class="count" id="v-modules-count">0</span>
+        </div>
+        <p class="banner banner-warn" id="v-suspended" role="status" hidden></p>
+        <div id="module-list" class="list"></div>
       </section>
 
       <section class="card" aria-labelledby="h-env">
@@ -122,23 +132,10 @@
             <span class="tile-sub" id="v-hiding-sub"></span>
           </div>
           <div class="tile">
-            <span class="tile-label" data-i18n="sdk">Android SDK</span>
-            <span class="tile-value" id="v-sdk">-</span>
-          </div>
-          <div class="tile">
-            <span class="tile-label" data-i18n="abi">ABI</span>
-            <span class="tile-value mono" id="v-abi">-</span>
+            <span class="tile-label">Android</span>
+            <span class="tile-value"><span data-i18n="sdk">SDK</span> <span id="v-sdk">-</span> · <span class="mono" id="v-abi">-</span></span>
           </div>
         </div>
-      </section>
-
-      <section class="card" aria-labelledby="h-modules">
-        <div class="card-title-row">
-          <h2 class="card-title" id="h-modules" data-i18n="modules">Active modules</h2>
-          <span class="count" id="v-modules-count">0</span>
-        </div>
-        <p class="banner banner-warn" id="v-suspended" role="status" hidden></p>
-        <div id="module-list" class="list"></div>
       </section>
 
       <section class="card" aria-labelledby="h-settings">
@@ -218,12 +215,14 @@
           <input id="safe-resetprop" type="checkbox" role="switch">
           <span class="switch" aria-hidden="true"></span>
         </label>
-        <div class="kv">
-          <div class="kv-row"><span class="label" data-i18n="srp_state">State</span><span class="kv-value" id="v-srp-state">-</span></div>
-          <div class="kv-row"><span class="label" data-i18n="srp_counts">Result</span><span class="kv-value" id="v-srp-counts">-</span></div>
-        </div>
-        <ul class="key-list" id="srp-keys"></ul>
-        <p class="hint note" id="v-srp-legacy" hidden></p>
+        <details class="more">
+          <summary><span class="label" data-i18n="srp_state">State</span><span class="kv-value" id="v-srp-state">-</span></summary>
+          <div class="kv">
+            <div class="kv-row"><span class="label" data-i18n="srp_counts">Result</span><span class="kv-value" id="v-srp-counts">-</span></div>
+          </div>
+          <ul class="key-list" id="srp-keys"></ul>
+          <p class="hint note" id="v-srp-legacy" hidden></p>
+        </details>
         <div class="actions">
           <button type="button" class="button" id="btn-srp-dry" data-i18n="srp_dry">Preview</button>
           <button type="button" class="button primary" id="btn-srp-apply" data-i18n="srp_apply">Apply now</button>
@@ -244,19 +243,18 @@
           <button type="button" class="button" id="btn-report" data-i18n="report_button">Create report</button>
         </div>
         <p class="hint note mono" id="v-report"></p>
+        <details class="more">
+          <summary><span class="label" id="h-watch" data-i18n="watch_title">config.prop watcher</span><span class="kv-value" id="v-watch-state">-</span></summary>
+          <div class="kv">
+            <div class="kv-row"><span class="label" data-i18n="watch_mode">Mode</span><span class="kv-value" id="v-watch-mode">-</span></div>
+            <div class="kv-row"><span class="label" data-i18n="watch_last">Last reload</span><span class="kv-value" id="v-watch-last">-</span></div>
+            <div class="kv-row"><span class="label" data-i18n="watch_reloads">Reloads</span><span class="kv-value" id="v-watch-reloads">-</span></div>
+            <div class="kv-row"><span class="label" data-i18n="watch_events">Events</span><span class="kv-value" id="v-watch-events">-</span></div>
+          </div>
+          <p class="hint note" data-i18n="watch_hint">Updated when the page opens and when you tap Reload; nothing runs in the background.</p>
+        </details>
       </section>
 
-      <section class="card" aria-labelledby="h-watch">
-        <h2 class="card-title" id="h-watch" data-i18n="watch_title">config.prop watcher</h2>
-        <div class="kv">
-          <div class="kv-row"><span class="label" data-i18n="watch_mode">Mode</span><span class="kv-value" id="v-watch-mode">-</span></div>
-          <div class="kv-row"><span class="label" data-i18n="watch_state">Watch</span><span class="kv-value" id="v-watch-state">-</span></div>
-          <div class="kv-row"><span class="label" data-i18n="watch_last">Last reload</span><span class="kv-value" id="v-watch-last">-</span></div>
-          <div class="kv-row"><span class="label" data-i18n="watch_reloads">Reloads</span><span class="kv-value" id="v-watch-reloads">-</span></div>
-          <div class="kv-row"><span class="label" data-i18n="watch_events">Events</span><span class="kv-value" id="v-watch-events">-</span></div>
-        </div>
-        <p class="hint note" data-i18n="watch_hint">Updated when the page opens and when you tap Reload; nothing runs in the background.</p>
-      </section>
     </div>
 
     <div id="view-apps" class="view" hidden>

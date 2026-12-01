@@ -20,8 +20,10 @@ val gitCommitHash = "git rev-parse --verify --short HEAD".execute()
 // KriZygisk's own. See UPSTREAM.md.
 val moduleId by extra("zygisksu")
 val moduleName by extra("KriZygisk")
-// Upstream base v2.6 (NyaZygisk) plus the KriZygisk fork revision; not an upstream release.
-val verName by extra("v2.6-kri.1")
+// KriZygisk's own version line (v2.7 follows v2.6-kri.1, which was based on NyaZygisk v2.6).
+// module.prop shows only this name; the build number and commit stay in the ZIP name, the
+// daemon/injector logs (ZKSU_VERSION) and versionCode.
+val verName by extra("v2.7")
 val verCode by extra(gitCommitCount)
 val commitHash by extra(gitCommitHash)
 val minAPatchVersion by extra(10762)

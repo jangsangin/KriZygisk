@@ -32,7 +32,7 @@ const I18N = {
     info: "Устройство и окружение",
     modules: "Активные модули",
     settings: "Настройки",
-    monitor: "Монитор Zygote",
+    monitor: "Монитор",
     zygote: "Zygote",
     daemon: "Демон",
     root: "Root",
@@ -73,7 +73,10 @@ const I18N = {
     hiding_kernel: "Ядро",
     hiding_sub_kernel: "Размонтирует ядро, KriZygisk не дублирует",
     hiding_sub_own: "Размонтирует KriZygisk",
-    sdk: "Android SDK",
+    mem: "Память KriZygisk: {m} МБ",
+    mem_parts: "монитор {a} · демон {b}",
+    mem_comp: "компаньоны {c}",
+    sdk: "SDK",
     abi: "ABI",
     running: "Работает",
     tracing: "Отслеживается",
@@ -205,7 +208,7 @@ const I18N = {
     info: "Device & environment",
     modules: "Active modules",
     settings: "Settings",
-    monitor: "Zygote monitor",
+    monitor: "Monitor",
     zygote: "Zygote",
     daemon: "Daemon",
     root: "Root",
@@ -246,7 +249,10 @@ const I18N = {
     hiding_kernel: "Kernel",
     hiding_sub_kernel: "The kernel unmounts; KriZygisk does not repeat it",
     hiding_sub_own: "KriZygisk unmounts",
-    sdk: "Android SDK",
+    mem: "KriZygisk memory: {m} MB",
+    mem_parts: "monitor {a} · daemon {b}",
+    mem_comp: "companions {c}",
+    sdk: "SDK",
     abi: "ABI",
     running: "Running",
     tracing: "Tracing",
@@ -378,7 +384,7 @@ const I18N = {
     info: "الجهاز والبيئة",
     modules: "الوحدات النشطة",
     settings: "الإعدادات",
-    monitor: "مراقب Zygote",
+    monitor: "المراقب",
     zygote: "Zygote",
     daemon: "الخدمة الخلفية",
     root: "Root",
@@ -419,7 +425,10 @@ const I18N = {
     hiding_kernel: "النواة",
     hiding_sub_kernel: "النواة تُلغي التحميل ولا يكرّره KriZygisk",
     hiding_sub_own: "يُلغي KriZygisk التحميل",
-    sdk: "Android SDK",
+    mem: "ذاكرة KriZygisk: {m} ميغابايت",
+    mem_parts: "المراقب {a} · الخادم {b}",
+    mem_comp: "المرافقات {c}",
+    sdk: "SDK",
     abi: "ABI",
     running: "يعمل",
     tracing: "قيد التتبع",
@@ -551,7 +560,7 @@ const I18N = {
     info: "设备与环境",
     modules: "已启用模块",
     settings: "设置",
-    monitor: "Zygote 监控",
+    monitor: "监控",
     zygote: "Zygote",
     daemon: "守护进程",
     root: "Root 方案",
@@ -592,7 +601,10 @@ const I18N = {
     hiding_kernel: "内核",
     hiding_sub_kernel: "由内核卸载，KriZygisk 不重复执行",
     hiding_sub_own: "由 KriZygisk 卸载",
-    sdk: "Android SDK",
+    mem: "KriZygisk 内存：{m} MB",
+    mem_parts: "监视器 {a} · 守护进程 {b}",
+    mem_comp: "伴随进程 {c}",
+    sdk: "SDK",
     abi: "ABI",
     running: "运行中",
     tracing: "追踪中",
@@ -1355,6 +1367,7 @@ function parseSectionOutput(stdout) {
     crash: decodeBase64Utf8(sections.CP || ""),
     moduleStatus: decodeBase64Utf8(sections.MS || ""),
     asb: decodeBase64Utf8(sections.ASB || ""),
+    mem: decodeBase64Utf8(sections.MEM || ""),
   };
 }
 
@@ -1438,6 +1451,16 @@ function unifiedStatusCommand() {
     `  base64 < ${CONFIG_DIR}/crash_protection.status 2>/dev/null`,
     '  echo "---MS---"',
     `  base64 < ${CONFIG_DIR}/modules.status 2>/dev/null`,
+    '  echo "---MEM---"',
+    // Proportional memory (PSS, shared pages split between their users) of KriZygisk's own
+    // processes: monitor, daemons and companions. One ps call; RSS where smaps_rollup is absent.
+    '  ps -A -o pid,args 2>/dev/null | while read -r pid a rest; do',
+    '    n=${a##*/}',
+    '    case "$n" in zygisk-ptrace32|zygisk-ptrace64|zygiskd32|zygiskd64|zygiskd32-*|zygiskd64-*) ;; *) continue ;; esac',
+    '    k=$(sed -n "s/^Pss: *\\([0-9]*\\) kB/\\1/p" /proc/$pid/smaps_rollup 2>/dev/null)',
+    '    [ -n "$k" ] || k=$(sed -n "s/^VmRSS: *\\([0-9]*\\) kB/\\1/p" /proc/$pid/status 2>/dev/null)',
+    '    [ -n "$k" ] && echo "$n $k"',
+    '  done | base64',
     '}',
     'dump_all',
   ].join("\n");
@@ -1504,6 +1527,7 @@ async function refresh(showSuccessToast) {
       hiding: parseProp(sections.hiding),
       crash: sections.crash,
       moduleStatus: parseModuleStatus(sections.moduleStatus, sections.crash),
+      mem: parseMemory(sections.mem),
     };
     renderOverview();
 
@@ -1562,7 +1586,7 @@ function renderOverview() {
   $("v-kernel").textContent = data.device_kernel || "-";
   $("v-sdk").textContent = data.device_sdk || "-";
   $("v-abi").textContent = data.device_abi || "-";
-  $("v-subtitle").textContent = [data.version, rootText !== "-" ? rootText : ""]
+  $("v-subtitle").textContent = [shortVersion(data.version), rootText !== "-" ? rootText : ""]
     .filter(Boolean).join(" · ") || "-";
 
   const monitor = normalizeStatus(data.monitor_status);
@@ -1582,6 +1606,42 @@ function renderOverview() {
   renderWatch(snapshot.watch);
   renderSrp(snapshot.srp);
   renderHiding(snapshot.hiding);
+  renderMemory(snapshot.mem);
+}
+
+// "v2.6-kri.1 (433-c58f29e-release)" from older builds reads as "v2.6-kri.1"; the build number
+// and commit are in the ZIP name and the logs.
+function shortVersion(version) {
+  return String(version || "").replace(/\s*\([^)]*\)\s*$/, "").slice(0, 40);
+}
+
+// Lines "<process name> <kB>" from the MEM section. Anything else is ignored.
+function parseMemory(text) {
+  const m = { monitor: 0, daemon: 0, companion: 0, companions: 0, total: 0 };
+  for (const line of String(text || "").split("\n")) {
+    const r = /^(zygisk-ptrace(?:32|64)|zygiskd(?:32|64)(-\S+)?)\s+(\d{1,9})$/.exec(line.trim());
+    if (!r) continue;
+    const kb = Number(r[3]);
+    if (r[1].startsWith("zygisk-ptrace")) m.monitor += kb;
+    else if (r[2]) { m.companion += kb; m.companions += 1; }
+    else m.daemon += kb;
+    m.total += kb;
+  }
+  return m;
+}
+
+function renderMemory(m) {
+  const el = $("v-mem");
+  if (!m || !m.total) {
+    el.hidden = true;
+    el.textContent = "";
+    return;
+  }
+  const mb = (kb) => new Intl.NumberFormat(currentLang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(kb / 1024);
+  const parts = [t("mem", { m: mb(m.total) }), t("mem_parts", { a: mb(m.monitor), b: mb(m.daemon) })];
+  if (m.companions) parts.push(t("mem_comp", { c: mb(m.companion) }));
+  el.textContent = parts.join(" · ");
+  el.hidden = false;
 }
 
 function renderFailure() {
@@ -1603,6 +1663,7 @@ function renderFailure() {
   renderWatch({});
   renderSrp({});
   renderHiding({});
+  renderMemory(null);
 }
 
 // kernel_hiding.status: fixed codes from the daemon; the SUSFS version is shown only when it has

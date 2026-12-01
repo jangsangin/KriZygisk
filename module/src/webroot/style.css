@@ -1070,9 +1070,6 @@ html[dir="rtl"] .toggle-row input:checked ~ .switch::after { transform: translat
 html[dir="rtl"] .theme-toggle::before { left: auto; right: 4px; }
 html[dir="rtl"][data-theme="light"] .theme-toggle::before { transform: translateX(-34px); }
 html[dir="rtl"][data-theme="glass"] .theme-toggle::before { transform: translateX(-68px); }
-html[dir="rtl"] .tile-asb.is-on { box-shadow: inset -3px 0 0 var(--accent); }
-html[data-theme="glass"] .tile-asb.is-on { box-shadow: inset 3px 0 0 var(--accent), inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
-html[dir="rtl"][data-theme="glass"] .tile-asb.is-on { box-shadow: inset -3px 0 0 var(--accent), inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
 html[dir="rtl"] .mono { direction: ltr; unicode-bidi: isolate; }
 
 /* Header actions: theme switch + reload */
@@ -1192,7 +1189,7 @@ html[data-theme="dark"] .card {
   border-color: rgba(255, 255, 255, 0.07);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035), 0 1px 4px rgba(0, 0, 0, 0.22);
 }
-html[data-theme="dark"] .tile,
+html[data-theme="dark"] .tiles,
 html[data-theme="dark"] .hero-rows {
   background: linear-gradient(160deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.015)), #0C0F13;
 }
@@ -1223,8 +1220,8 @@ html[data-theme="dark"] .theme-toggle {
 .tile-sub:empty {
   display: none;
 }
-.tile-asb.is-on {
-  box-shadow: inset 3px 0 0 var(--accent);
+.tile-asb.is-on .tile-value {
+  color: var(--accent-text);
 }
 
 /* Liquid Glass ------------------------------------------------------------------------------
@@ -1272,7 +1269,7 @@ html[data-theme="glass"] .hero.tone-ok {
 html[data-theme="glass"] .hero.tone-warn { background: var(--glass-wash), color-mix(in srgb, var(--warn) 16%, rgba(18, 14, 8, 0.5)); }
 html[data-theme="glass"] .hero.tone-down { background: var(--glass-wash), color-mix(in srgb, var(--bad) 16%, rgba(18, 10, 10, 0.5)); }
 html[data-theme="glass"] .hero-rows,
-html[data-theme="glass"] .tile,
+html[data-theme="glass"] .tiles,
 html[data-theme="glass"] .segmented,
 html[data-theme="glass"] .search,
 html[data-theme="glass"] .kv,
@@ -1304,4 +1301,111 @@ html[data-theme="glass"] .theme-toggle::before {
 }
 @media (prefers-reduced-transparency: reduce) {
   html[data-theme="glass"] { --glass: rgba(14, 20, 18, 0.94); --glass-strong: rgba(10, 15, 13, 0.97); }
+}
+
+/* v2.7 overview layout ----------------------------------------------------------------------
+ *
+ * Fewer boxes, same facts. The three component states sit side by side in the hero; device
+ * facts are one list of label/value rows instead of a stack of tiles; technical details (safe
+ * resetprop result, config watcher) fold under a one-line summary that keeps the key value
+ * visible. Colours and contrast are the theme's; nothing here animates. */
+.hero { gap: 12px; padding: 16px; }
+.hero-rows {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 0;
+}
+.status-row {
+  min-height: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 3px;
+  padding: 10px 12px;
+  min-width: 0;
+}
+.status-row + .status-row {
+  border-top: 0;
+  border-inline-start: 1px solid var(--line);
+}
+.status-row .label {
+  font-size: 12px;
+  line-height: 1.25;
+}
+.status-row .value {
+  font-size: 13px;
+  text-align: start;
+  gap: 6px;
+}
+.status-row .value::before { width: 7px; height: 7px; }
+.hero-foot {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.hero-foot[hidden] { display: none; }
+
+.tiles {
+  display: block;
+  border-radius: 14px;
+  background: var(--sunk);
+  padding: 2px 14px;
+}
+.tile {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 12px;
+  row-gap: 2px;
+  background: none;
+  border-radius: 0;
+  padding: 11px 0;
+}
+.tile + .tile { border-top: 1px solid var(--line); }
+.tile-label { font-size: 13px; flex: 0 0 auto; }
+.tile-value {
+  font-size: 14px;
+  text-align: end;
+  margin-inline-start: auto;
+  min-width: 0;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+.tile-value.mono { font-size: 12.5px; }
+.tile-sub { flex: 1 0 100%; text-align: end; }
+
+details.more { margin-top: 10px; }
+details.more > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 14px;
+  border-radius: 14px;
+  background: var(--sunk);
+  cursor: pointer;
+}
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+  margin-top: -3px;
+  flex: 0 0 auto;
+}
+details.more[open] > summary::after { transform: rotate(-135deg); margin-top: 3px; }
+details.more > summary .kv-value { font-size: 13px; }
+details.more > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+html[data-theme="dark"] details.more > summary {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.015)), #0C0F13;
+}
+html[data-theme="glass"] details.more > summary {
+  background: var(--glass-inner);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
 }

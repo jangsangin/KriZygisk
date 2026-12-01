@@ -28,6 +28,11 @@ struct Shared<T> {
     max: usize,
     idle_timeout: Duration,
     name: &'static str,
+    /// Thread stack size; 0 keeps std's default.
+    stack_size: usize,
+    /// Called by an extra worker as it leaves after a burst, i.e. when the daemon goes idle
+    /// again: the place to hand freed heap back to the kernel.
+    on_retire: Option<fn()>,
     handler: Handler<T>,
 }
 
@@ -45,6 +50,22 @@ impl<T: Send + 'static> Pool<T> {
         idle_timeout: Duration,
         handler: impl Fn(T) + Send + Sync + 'static,
     ) -> Pool<T> {
+        Self::with_options(name, min, max, queue, idle_timeout, 0, None, handler)
+    }
+
+    /// As `new`, with a stack size for the workers (0 = std's default) and a hook run when an
+    /// extra worker retires.
+    #[allow(clippy::too_many_arguments)]
+    pub fn with_options(
+        name: &'static str,
+        min: usize,
+        max: usize,
+        queue: usize,
+        idle_timeout: Duration,
+        stack_size: usize,
+        on_retire: Option<fn()>,
+        handler: impl Fn(T) + Send + Sync + 'static,
+    ) -> Pool<T> {
         let (tx, rx) = mpsc::sync_channel(queue);
         let shared = Arc::new(Shared {
             rx: Mutex::new(rx),
@@ -55,6 +76,8 @@ impl<T: Send + 'static> Pool<T> {
             max: max.max(min.max(1)),
             idle_timeout,
             name,
+            stack_size,
+            on_retire,
             handler: Box::new(handler),
         });
         let pool = Pool { tx, shared };
@@ -99,9 +122,11 @@ impl<T: Send + 'static> Pool<T> {
         }
         let worker = Arc::clone(shared);
         let n = shared.total.load(Ordering::SeqCst);
-        let spawned = thread::Builder::new()
-            .name(format!("{}-{}", shared.name, n))
-            .spawn(move || worker_loop(&worker));
+        let mut builder = thread::Builder::new().name(format!("{}-{}", shared.name, n));
+        if shared.stack_size > 0 {
+            builder = builder.stack_size(shared.stack_size);
+        }
+        let spawned = builder.spawn(move || worker_loop(&worker));
         if let Err(e) = spawned {
             shared.total.fetch_sub(1, Ordering::SeqCst);
             log::warn!("Failed to start a {} worker: {}", shared.name, e);
@@ -133,6 +158,9 @@ fn worker_loop<T>(s: &Shared<T>) {
                     .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| (n > s.min).then_some(n - 1))
                     .is_ok();
                 if left {
+                    if let Some(hook) = s.on_retire {
+                        hook();
+                    }
                     return;
                 }
             }

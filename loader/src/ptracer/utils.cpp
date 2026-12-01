@@ -970,3 +970,12 @@ bool has_library_mapped(pid_t pid, std::string_view suffix) {
     }
     return false;
 }
+
+void release_free_memory() {
+    using mallopt_t = int (*)(int, int);
+    static const auto fn = reinterpret_cast<mallopt_t>(dlsym(RTLD_DEFAULT, "mallopt"));
+    if (fn == nullptr) return;
+    constexpr int kPurge = -101;     // M_PURGE
+    constexpr int kPurgeAll = -104;  // M_PURGE_ALL (Android 14+)
+    if (fn(kPurgeAll, 0) == 0) fn(kPurge, 0);
+}

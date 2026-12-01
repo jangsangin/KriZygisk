@@ -61,7 +61,7 @@ What sets it apart:
 | 🚪 **KRILIKD exec gate** | On a KRILIKD kernel with `CONFIG_KRILIKD_EXEC_GATE`, Zygote is caught right after `execve()` and init is not traced. The kernel lets a held task go after 3 s; other kernels work as before. |
 | 🧷 **KernelSU + SUSFS** | The kernel unmounts; KriZygisk skips its duplicate Zygote unmount and namespace switch. |
 | 🚫 **Exclusion and DenyList** | Chosen user apps load no modules, with optional unmount. For the manager's DenyList: Ignore, No modules or With modules. |
-| 🍃 **Light when idle** | Config and crash reports are watched through inotify, no timers. Of 16 workers, 2 stay when idle and the rest start under load. The daemon starts no tools (`uname`, `chcon`, `chmod` replaced by system calls); on KernelSU one SUSFS version check remains. |
+| 🍃 **Light when idle** | Config and crash reports are watched through inotify, no timers. Of 16 workers, 1 stays when idle and the rest start under load; the daemon's own threads use 256 KiB stacks, and freed heap goes back to the kernel when the daemon and the monitor go idle. The WebUI shows how much memory KriZygisk itself uses. The daemon starts no tools (`uname`, `chcon`, `chmod` replaced by system calls); on KernelSU one SUSFS version check remains. |
 | 🧾 **Transactional config** | The last-known-good list survives a broken or half-written file; a generation guard keeps stale answers out of the cache. |
 | 🪝 **Sturdy hooks** | ZN PLT hooks: each library is its own target, reload-aware, original valid at once. An inline hook is written while other threads are held outside the bytes being changed. |
 | 🧰 **Diagnostics** | Action button, a report in Downloads on tap (without the exclusion list), the console log of a previous boot that did not complete from pstore, optional logs to dmesg. |
@@ -86,7 +86,8 @@ What sets it apart:
 | 🧷 KernelSU + SUSFS | **the kernel unmounts**; KriZygisk skips its duplicate Zygote unmount and namespace switch |
 | 🛟 A module crashes Zygote | **only that module is turned off**, until reboot |
 | 🚪 How Zygote is caught | **KRILIKD exec gate**, else tracing init |
-| 🧵 Daemon threads when idle | **2** of 16, no timers |
+| 🧵 Daemon threads when idle | **1** of 16, no timers |
+| 💧 Freed memory | **returned to the system** when idle; usage shown in the WebUI |
 | 🧰 After a crash | **Action button**, report on tap, previous boot's log |
 
 Sources and tests for every item are in [UPSTREAM.md](UPSTREAM.md).

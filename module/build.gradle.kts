@@ -64,7 +64,8 @@ androidComponents.onVariants { variant ->
             expand(
                 "moduleId" to moduleId,
                 "moduleName" to moduleName,
-                "versionName" to "$verName ($verCode-$commitHash-$variantLowered)",
+                // Short on purpose: managers and the WebUI show this line. Debug builds say so.
+                "versionName" to if (buildTypeLowered == "debug") "$verName-debug" else verName,
                 "versionCode" to verCode,
             )
         }

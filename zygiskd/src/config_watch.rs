@@ -308,8 +308,11 @@ pub fn spawn_with(
         .file_name()
         .map(|n| n.as_bytes().to_vec())
         .unwrap_or_default();
+    // 256 KiB like the daemon's other own threads (utils::DAEMON_THREAD_STACK): this loop
+    // reads and parses one small file and never runs module code.
     let spawned = thread::Builder::new()
         .name("zygiskd-cfgwatch".into())
+        .stack_size(256 * 1024)
         .spawn(move || {
             let mut w = Loop {
                 ino,

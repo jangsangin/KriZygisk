@@ -88,6 +88,11 @@ uintptr_t remote_call(int pid, struct user_regs_struct &regs, uintptr_t func_add
 
 int fork_dont_care();
 
+// Hands heap pages freed since the last call back to the kernel (bionic mallopt: M_PURGE_ALL
+// on Android 14+, else M_PURGE; looked up at run time, mallopt is API 26+). The monitor lives
+// for the whole uptime, so it calls this whenever a busy phase ends.
+void release_free_memory();
+
 bool wait_for_trace(int pid, int *status, int flags);
 
 std::string parse_status(int status);

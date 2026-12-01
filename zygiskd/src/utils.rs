@@ -352,3 +352,28 @@ unsafe extern "C" {
     fn __system_property_get(name: *const c_char, value: *mut c_char) -> libc::c_int;
     // Other __system_property functions could be declared here if needed.
 }
+
+/// Stack size for the daemon's own threads (workers, config watcher, crash guard). They read
+/// small files and sockets and never run module code, so std's 2 MiB is far more than they
+/// touch; threads that call into modules (companion handlers, ZN brokers) keep the default.
+pub const DAEMON_THREAD_STACK: usize = 256 * 1024;
+
+/// Hands heap pages freed since the last call back to the kernel (bionic `mallopt`:
+/// M_PURGE_ALL on Android 14+, else M_PURGE). Called when the daemon goes idle: after start,
+/// after a module rescan, and when the extra workers of a burst leave. `mallopt` appeared in
+/// API 26, so it is looked up at run time; where it is missing this does nothing.
+pub fn release_free_memory() {
+    type Mallopt = unsafe extern "C" fn(libc::c_int, libc::c_int) -> libc::c_int;
+    const M_PURGE: libc::c_int = -101;
+    const M_PURGE_ALL: libc::c_int = -104;
+    let sym = unsafe { libc::dlsym(libc::RTLD_DEFAULT, c"mallopt".as_ptr()) };
+    if sym.is_null() {
+        return;
+    }
+    let mallopt: Mallopt = unsafe { std::mem::transmute(sym) };
+    unsafe {
+        if mallopt(M_PURGE_ALL, 0) == 0 {
+            mallopt(M_PURGE, 0);
+        }
+    }
+}

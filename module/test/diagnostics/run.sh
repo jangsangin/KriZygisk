@@ -89,6 +89,9 @@ ok "S1 summary and modules before the log, result also last" '[ "$(grep -n "^Mod
 ok "S1 no notes without a problem" '! grep -q "^Notes:" <<<"$out"'
 ok "S1 the log is filtered and separated" 'flat "$out" | grep -q "Welcome to KriZygisk" && ! grep -q unrelated <<<"$out" && [ "$(grep -c "^-----" <<<"$out")" = 3 ]'
 ok "S1 at most 44 characters a line" '[ "$(cw "$out")" -le 44 ]'
+healthy; rt detached zygote_64_status=injected daemon_64_status=running zygote_32_status=injected daemon_32_status=running; printf "ptrace_init_detached\n" > "$T/work/monitor_mode"; st
+ok "D1 init released after boot reads as a running monitor" 'grep -qx "+ Monitor          running, init released" <<<"$out" && [ "$(sed -n 2p <<<"$out")" = "Result: working" ] && [ "$(cw "$out")" -le 44 ]'
+healthy; st
 first="$out"; st
 ok "S2 a second run is identical (nothing accumulates)" '[ "$out" = "$first" ] && [ "$rc" = 0 ]'
 before=$(ls -l --time-style=full-iso "$T/work" "$T/kz" 2>/dev/null | md5sum); st

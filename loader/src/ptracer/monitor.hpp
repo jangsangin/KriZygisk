@@ -154,6 +154,9 @@ private:
         void adoptGated(int pid);
         int GetFd() override;
         void HandleEvent(EventLoop &, uint32_t) override;
+        // Stop request: interrupt init and every process still traced (stubs, candidates),
+        // so each is let go at its next stop instead of staying traced.
+        void InterruptAll();
         ~SigChldHandler() override;
 
     private:
@@ -192,6 +195,50 @@ private:
         int fd_ = -1;
     };
 
+    // detach_init_after_boot (ptrace mode only): one pidfd on the injected Zygote. When that
+    // Zygote exits, init is traced again before or right after it is restarted, so a Zygote
+    // restart is still caught. Without a pidfd init is never let go.
+    class ZygoteWatchHandler : public EventHandler {
+    public:
+        explicit ZygoteWatchHandler(AppMonitor &monitor) : monitor_(monitor) {}
+        bool Watch(pid_t pid);
+        void Clear();
+        bool active() const { return fd_ >= 0; }
+        int GetFd() override { return fd_; }
+        void HandleEvent(EventLoop &loop, uint32_t) override;
+        ~ZygoteWatchHandler() override { Clear(); }
+
+    private:
+        AppMonitor &monitor_;
+        int fd_ = -1;
+        pid_t pid_ = -1;
+    };
+
+    // HyperOS: hyos_spawner is caught through init too, so the detach waits for it (30 s
+    // at most). One-shot timerfd, no polling.
+    class DetachTimerHandler : public EventHandler {
+    public:
+        explicit DetachTimerHandler(AppMonitor &monitor) : monitor_(monitor) {}
+        bool Init();
+        void Arm(int seconds);
+        void Disarm();
+        int GetFd() override { return fd_; }
+        void HandleEvent(EventLoop &, uint32_t) override;
+        ~DetachTimerHandler() override;
+
+    private:
+        AppMonitor &monitor_;
+        int fd_ = -1;
+        bool armed_ = false;
+    };
+
+    bool is_intentionally_detached() const;
+    void try_auto_detach_init();
+    void mark_system_server_started() { system_server_started_ = true; }
+    void mark_hyos_spawner_ready();
+    void reset_boot_milestones();
+    void on_zygote_exit(pid_t pid);
+
     void on_gate_safemode();
     void write_monitor_mode(const char *mode = nullptr);
     void set_tracing_state(TracingState state);
@@ -202,10 +249,16 @@ private:
     SocketHandler socket_handler_;
     SigChldHandler ptrace_handler_;
     ExecGateHandler gate_handler_;
+    ZygoteWatchHandler zygote_watch_;
+    DetachTimerHandler detach_timer_;
     ZygoteAbiManager zygote_;
 
     // Private State
     bool gate_mode_ = false;
+    bool system_server_started_ = false;
+    bool hyos_spawner_present_ = false;
+    bool hyos_spawner_ready_ = false;
+    int init_detaches_ = 0;   // this boot, for the status file
     TracingState tracing_state_;
     std::string monitor_stop_reason_;
     std::string prop_path_;

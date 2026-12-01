@@ -155,6 +155,20 @@ bool ZygoteAbiManager::attach_running(pid_t pid, const char* mode_flag, const ch
     return true;
 }
 
+std::vector<pid_t> ZygoteAbiManager::running_zygotes(bool *system_server_running) const {
+    std::vector<pid_t> zygotes;
+    bool server = false;
+    for (auto pid : find_processes_by_exe(program_path_)) {
+        if (get_ppid(pid) == 1) {
+            if (is_zygote_cmdline(pid)) zygotes.push_back(pid);
+        } else if (get_comm(pid) == "system_server") {
+            server = true;
+        }
+    }
+    if (system_server_running) *system_server_running = server;
+    return zygotes;
+}
+
 RearmResult ZygoteAbiManager::rearm() {
     bool daemon_started = false;
     if (!ensure_daemon_created(&daemon_started)) {

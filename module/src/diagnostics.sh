@@ -237,6 +237,7 @@ status() {
   ms=''; [ -f "$rp" ] && ms=$(value "$rp" monitor_status)
   case "$ms" in
     tracing) mon_m='+'; mon_v=$(L 'работает' 'running') ;;
+    detached) mon_m='+'; mon_v=$(L 'работает, init отпущен' 'running, init released') ;;
     stopped|exited) mon_m='x'; ERR=1; why=$(value "$rp" monitor_stop_reason)
       mon_v="$(L 'остановлен' 'stopped')${why:+ ($why)}"; note "$(L 'Monitor не работает: Zygisk-модули в новых процессах не загружаются.' 'The monitor is not running: Zygisk modules do not load in new processes.')" ;;
     *) mon_m='?'; UNK=1; mon_v=$(L 'нет данных' 'no data'); note "$(L 'Состояние Monitor не опубликовано (ещё идёт загрузка или файл состояния недоступен).' 'The monitor has published no state (still booting, or the status file is unavailable).')" ;;

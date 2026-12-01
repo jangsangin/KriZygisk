@@ -17,7 +17,7 @@ const THEME_STORAGE_KEY = "krizygisk.theme";
 const THEMES = ["dark", "light", "glass"];
 // Read once as a fallback so a language picked before the fork (same WebUI) survives the switch.
 const LEGACY_LANG_STORAGE_KEY = "nyazygisk.lang";
-const GOOD_STATUSES = new Set(["running", "injected", "tracing"]);
+const GOOD_STATUSES = new Set(["running", "injected", "tracing", "detached"]);
 const BAD_STATUSES = new Set(["stopped", "exited", "crashed", "not_injected"]);
 const PACKAGE_RE = /^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$/;
 
@@ -79,6 +79,7 @@ const I18N = {
     running: "Работает",
     tracing: "Отслеживается",
     exec_gate: "Шлюз exec",
+    detached: "Отпущен после загрузки",
     stopped: "Остановлен",
     exited: "Завершён",
     injected: "Внедрён",
@@ -114,6 +115,8 @@ const I18N = {
     anonymous_memory_hint: "Скрывать отображения модулей после специализации. Больше памяти: каждое приложение держит свою копию кода модулей",
     custom_linker: "Собственный компоновщик",
     custom_linker_hint: "Загружать модули без системного компоновщика (экспериментально). Библиотека KriZygisk тогда остаётся в приложениях",
+    detach_init: "Снимать трассировку после загрузки",
+    detach_init_hint: "Без шлюза ядра: после загрузки перестать трассировать процесс инициализации, следить за Zygote и вернуть трассировку при его перезапуске. Со следующей загрузки",
     plt_engine: "Движок PLT-хуков",
     plt_engine_hint: "Реализация хуков для модулей ZN",
     app_exclude: "Исключение приложений",
@@ -226,6 +229,7 @@ const I18N = {
     running: "Running",
     tracing: "Tracing",
     exec_gate: "Exec gate",
+    detached: "Init released",
     stopped: "Stopped",
     exited: "Exited",
     injected: "Injected",
@@ -261,6 +265,8 @@ const I18N = {
     anonymous_memory_hint: "Hide module mappings after specialization. Costs memory: every app keeps its own copy of the modules' code",
     custom_linker: "Custom linker",
     custom_linker_hint: "Load modules without the system linker (experimental). KriZygisk's library then stays loaded in apps",
+    detach_init: "Release init after boot",
+    detach_init_hint: "Without the exec gate: stop tracing init (PID 1) after boot, watch Zygote and trace init again if it restarts. From the next boot",
     plt_engine: "PLT hook engine",
     plt_engine_hint: "Hook implementation for ZN modules",
     app_exclude: "App exclusion",
@@ -373,6 +379,7 @@ const I18N = {
     running: "يعمل",
     tracing: "قيد التتبع",
     exec_gate: "بوابة exec",
+    detached: "تم تحرير init",
     stopped: "متوقف",
     exited: "انتهى",
     injected: "تم الحقن",
@@ -408,6 +415,8 @@ const I18N = {
     anonymous_memory_hint: "إخفاء تعيينات الوحدات بعد التخصيص. يستهلك ذاكرة أكثر: يحتفظ كل تطبيق بنسخته الخاصة من شيفرة الوحدات",
     custom_linker: "رابط مخصّص",
     custom_linker_hint: "تحميل الوحدات دون رابط النظام (تجريبي). تبقى مكتبة KriZygisk عندها محمّلة في التطبيقات",
+    detach_init: "تحرير init بعد الإقلاع",
+    detach_init_hint: "بدون بوابة exec: إيقاف تتبع init ‏(PID 1) بعد الإقلاع ومراقبة Zygote وإعادة التتبع إذا أُعيد تشغيله. من الإقلاع التالي",
     plt_engine: "محرك خطافات PLT",
     plt_engine_hint: "طريقة تنفيذ الخطافات لوحدات ZN",
     app_exclude: "استثناء التطبيقات",
@@ -520,6 +529,7 @@ const I18N = {
     running: "运行中",
     tracing: "追踪中",
     exec_gate: "exec 闸门",
+    detached: "已释放 init",
     stopped: "已停止",
     exited: "已退出",
     injected: "已注入",
@@ -555,6 +565,8 @@ const I18N = {
     anonymous_memory_hint: "特化后隐藏模块的内存映射。更占内存：每个应用都保留一份模块代码的副本",
     custom_linker: "自定义链接器",
     custom_linker_hint: "不经过系统链接器加载模块（实验性）。此时 KriZygisk 的库会留在应用中",
+    detach_init: "开机后释放 init",
+    detach_init_hint: "无 exec 闸门时：开机后停止跟踪 init（PID 1），监视 Zygote，若其重启则重新跟踪 init。下次开机生效",
     plt_engine: "PLT Hook 引擎",
     plt_engine_hint: "ZN 模块的 PLT Hook 实现",
     app_exclude: "应用排除",
@@ -757,6 +769,9 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   $("custom-linker").addEventListener("change", (event) => {
     saveToggle(event.target, "custom_linker");
+  });
+  $("detach-init").addEventListener("change", (event) => {
+    saveToggle(event.target, "detach_init_after_boot");
   });
   $("crash-protection").addEventListener("change", (event) => {
     saveToggle(event.target, "crash_protection");
@@ -1450,6 +1465,7 @@ async function refresh(showSuccessToast) {
       const config = parseProp(sections.config);
       $("anonymous-memory").checked = config.anonymous_memory === "1";
       $("custom-linker").checked = config.custom_linker === "1";
+      $("detach-init").checked = config.detach_init_after_boot === "1";
       $("crash-protection").checked = config.crash_protection !== "0";
       $("dmesg-log").checked = config.dmesg_log === "1";
       currentDenylistMode = ["0", "1", "2"].includes(config.denylist_mode) ? config.denylist_mode : "2";

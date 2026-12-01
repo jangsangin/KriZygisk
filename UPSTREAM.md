@@ -275,3 +275,20 @@ KriZygisk-only changes, no upstream code involved:
   drawn from `docs/banner/build_svg.py`; `docs/banner/preview.js` lists overlaps over 24 card
   shapes. It is served from `master` via the `banner=` URL and is not in the module ZIP.
 - `docs/perf/`: an owner-run, read-only measurement pass for comparing providers on the phone.
+
+## Release init after boot (from NyaZygisk 166423e, reworked)
+
+NyaZygisk `166423e` (PR #85) added an opt-in `detach_init_after_boot`: once Zygote is injected
+and system_server is up (and hyos_spawner on HyperOS), the monitor stops tracing PID 1, so init's
+`TracerPid` is 0 for the rest of the uptime. Its stop path also interrupts and releases stub
+parents and pre-exec candidates instead of only init. KriZygisk takes both, with two changes:
+
+- **A Zygote restart is still caught.** Before releasing init the monitor opens a `pidfd` on the
+  single injected Zygote of its ABI and waits on it in the event loop (no polling). When that
+  Zygote exits, init is traced again at once and a live attach (`rearm`) covers a Zygote init
+  forked before the seize, now and 3 s later. Without a `pidfd`, or with more than one Zygote,
+  init is not released. NyaZygisk loses Zygote restarts after the detach.
+- **Not used with the KRILIKD exec gate**, which never traces init in the first place.
+- `monitor_status=detached` (`monitor_stop_reason=detached after boot`, `monitor_mode` file
+  `ptrace_init_detached`) reads as a running monitor in the card, the WebUI, the Action screen
+  and AutoSystemBoost. `zygisk-ptrace ctl detach` asks for the same checks by hand.

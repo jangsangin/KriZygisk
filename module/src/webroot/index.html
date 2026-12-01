@@ -144,6 +144,14 @@
           <input id="custom-linker" type="checkbox" role="switch">
           <span class="switch" aria-hidden="true"></span>
         </label>
+        <label class="toggle-row" for="detach-init">
+          <span class="toggle-text">
+            <span class="strong" data-i18n="detach_init">Release init after boot</span>
+            <span class="hint" data-i18n="detach_init_hint">Without the exec gate: stop tracing init (PID 1) after boot, watch Zygote and trace init again if it restarts. From the next boot</span>
+          </span>
+          <input id="detach-init" type="checkbox" role="switch">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
         <label class="toggle-row" for="crash-protection">
           <span class="toggle-text">
             <span class="strong" data-i18n="crash_protection">Crash protection</span>

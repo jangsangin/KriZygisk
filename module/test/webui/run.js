@@ -469,6 +469,12 @@ async function open(browser, opt) {
     const g = await open(browser, { storage: { 'krizygisk.lang': 'en' }, status: { mm: 'exec_gate\n', prop: PROP.replace('monitor_status=running', 'monitor_status=tracing') } });
     ok(await g.p.evaluate(() => document.getElementById('v-monitor').textContent === 'Exec gate' && document.getElementById('v-monitor').classList.contains('value-good')), 'exec gate shown instead of tracing');
     await g.ctx.close();
+    const dt = await open(browser, { storage: { 'krizygisk.lang': 'en' }, status: { mm: 'ptrace_init_detached\n', prop: PROP.replace('monitor_status=running', 'monitor_status=detached') } });
+    let dq = await dt.p.evaluate(() => ({ v: document.getElementById('v-monitor').textContent, good: document.getElementById('v-monitor').classList.contains('value-good'), hero: document.getElementById('hero').className }));
+    ok(dq.v === 'Init released' && dq.good && /tone-ok/.test(dq.hero), 'init released after boot reads as working: ' + JSON.stringify(dq));
+    await dt.p.click('label[for="detach-init"] .switch'); await dt.p.waitForTimeout(150);
+    ok(await dt.p.evaluate(() => window.__cmds.some((c) => /detach_init_after_boot/.test(c) && /=1/.test(c))), 'the release-init switch writes detach_init_after_boot=1');
+    await dt.ctx.close();
     const sm = await open(browser, { storage: { 'krizygisk.lang': 'en' }, status: { bg: 'schema=1\nstate=safe\nfailed_boots=2\nlimit=2\n' } });
     let q = await sm.p.evaluate(() => ({ shown: !document.getElementById('v-safe').hidden, cls: document.getElementById('hero').className, title: document.getElementById('hero-title').textContent, sub: document.getElementById('hero-sub').textContent }));
     ok(q.shown && /tone-warn/.test(q.cls) && q.title === 'Safe mode' && /2 boots in a row/.test(q.sub), 'safe mode hero: ' + JSON.stringify(q));

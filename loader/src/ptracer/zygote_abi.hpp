@@ -4,6 +4,7 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "main.hpp"
 #include "types.hpp"
@@ -37,6 +38,10 @@ public:
     /// Live-attach to this ABI's zygote and to system_server if they are already running
     /// and not yet injected. Returns the immediate outcome without blocking the event loop.
     RearmResult rearm();
+
+    /// This ABI's running zygote processes (started by init, zygote argv) and whether a
+    /// system_server runs: the facts detach_init_after_boot needs before it lets init go.
+    std::vector<pid_t> running_zygotes(bool *system_server_running = nullptr) const;
 
     // Public methods for state modification
     const Status& get_status() const;

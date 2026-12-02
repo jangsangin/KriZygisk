@@ -1,0 +1,57 @@
+name: Korean sync
+run-name: Korean sync (upstream + 한국어)
+
+# Every day: merge krilikd-factory/KriZygisk master into this fork's master and keep Korean
+# (korean/sync.sh). Conflicts are resolved to upstream's files with Korean re-applied, the
+# WebUI tests must pass, then master is pushed and CI is started to build the module ZIP.
+# Nothing is pushed when the tests fail; the failed run is reported by e-mail.
+
+on:
+  schedule:
+    - cron: '41 20 * * *'   # 05:41 KST
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: korean-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Merge upstream, keep Korean
+        id: sync
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -n "$ANTHROPIC_API_KEY" ]; then pip install --quiet anthropic; fi
+          ./korean/sync.sh | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: WebUI tests
+        if: steps.sync.outputs.changed == 'true'
+        run: |
+          npm install --silent --prefix "$RUNNER_TEMP/pw" playwright@1.63.0
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium > /dev/null
+          NODE_PATH="$RUNNER_TEMP/pw/node_modules" node module/test/webui/run.js
+
+      - name: Push master and build
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git push origin HEAD:master
+          # A push made with this token starts no workflow by itself, so start CI explicitly.
+          gh workflow run ci.yml --ref master
+          echo "Pushed; CI started: the module ZIP is under Actions -> CI -> Artifacts." >> "$GITHUB_STEP_SUMMARY"

@@ -72,6 +72,12 @@ android {
             ccachePath?.let {
                 arguments += "-DNDK_CCACHE=$it"
             }
+            // 16 KiB page kernels (arm64-v8a, x86_64; Android 15+ incl. 17): NDK 27 links with
+            // 4 KiB PT_LOAD alignment by default, which neither bionic nor the kernel can map
+            // there. This sets -z max-page-size=16384 on those ABIs and drops the compile-time
+            // PAGE_SIZE macro, so page sizes come from the running kernel. 4 KiB kernels load
+            // 16 KiB-aligned files unchanged. Checked by module/test/elf_pages/check.py.
+            arguments += "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
         }
     }
 

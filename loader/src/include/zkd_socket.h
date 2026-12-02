@@ -39,6 +39,9 @@ bool zkd_write_string(int fd, const char *str, size_t len);
 
 /// Receives exactly one descriptor (CLOEXEC); -1 on any mismatch, closing whatever arrived.
 int zkd_recv_fd(int sockfd);
+// As zkd_recv_fd; *desync (if not NULL) is set when the 4-byte payload did not arrive whole
+// (short read, EOF, error), i.e. the stream can no longer be parsed.
+int zkd_recv_fd_sync(int sockfd, bool *desync);
 
 /// Sends one descriptor with a 1-byte payload.
 bool zkd_send_fd(int sockfd, int fd);

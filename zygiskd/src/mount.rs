@@ -207,7 +207,9 @@ impl MountNamespaceManager {
         };
 
         // Create a pipe for synchronization between parent and child.
-        let (pipe_reader, pipe_writer) = rustix::pipe::pipe()?;
+        // CLOEXEC: the child only forks (never execs), and a companion spawned meanwhile must not
+        // hold the writer (it would turn a helper failure into the full read timeout).
+        let (pipe_reader, pipe_writer) = rustix::pipe::pipe_with(rustix::pipe::PipeFlags::CLOEXEC)?;
         let reader_fd = pipe_reader.as_raw_fd();
         let writer_fd = pipe_writer.as_raw_fd();
 

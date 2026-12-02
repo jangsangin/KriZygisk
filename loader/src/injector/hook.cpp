@@ -8,6 +8,7 @@
 #include <unistd.h>
 #include <unwind.h>
 #include <fcntl.h>
+#include <sys/system_properties.h>
 #include <atomic>
 #include <cstdarg>
 #include <string>
@@ -18,6 +19,8 @@
 #include "android_util.hpp"
 #include "daemon.hpp"
 #include "elf_util.h"
+#include "jni_sigs.hpp"
+#include "jni_variants.hpp"
 #include "logging.hpp"
 #include "misc.hpp"
 #include "module.hpp"
@@ -633,6 +636,19 @@ void HookContext::hook_zygote_jni() {
     if (res != JNI_OK || env == nullptr) return;
 
     if (!ensure_jni_hook_initialized(env)) return;
+    // Entries that share one JNI signature mean different arguments on different ROMs; only the
+    // one for this device may be registered (jni_variants.hpp). A disabled entry keeps a null
+    // fnPtr, which hook_jni_methods skips (and restore_zygote_hook skips again).
+    static_assert(std::size(zygote_sigs) == std::tuple_size_v<decltype(zygote_methods)>);
+    {
+        static constexpr auto kAosp = zygote_variants_enabled(zygote_sigs, false);
+        static constexpr auto kOneUi = zygote_variants_enabled(zygote_sigs, true);
+        char oneui[PROP_VALUE_MAX] = {};
+        const auto &enabled = __system_property_get("ro.build.version.oneui", oneui) > 0 ? kOneUi : kAosp;
+        for (size_t i = 0; i < zygote_methods.size(); i++) {
+            if (!enabled[i]) zygote_methods[i].fnPtr = nullptr;
+        }
+    }
     hook_jni_methods(env, kZygote, zygote_methods);
 
     // Each Zygote entrypoint has several version variants in the table and only one

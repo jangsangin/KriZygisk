@@ -99,7 +99,8 @@ upstream authors.
    - Anonymous and custom-linker images get an explicit "unsupported" error.
 10. **LSPlt** is pinned to upstream `a89012e` (was `2cfb537`): `DT_ANDROID_REL(A)` is decoded as
    packed relocations (before: GLOB_DAT imports in APS2 tables were not found), plus the
-   anonymous-continuation fix `9df80d4`. YukiPLT and ByteHook are unchanged.
+   anonymous-continuation fix `9df80d4`. ByteHook is unchanged; YukiPLT was later moved from
+   `289d10b` to `192e931` (see "YukiPLT 192e931" below).
 
 11. **Kernel-level hiding (`zygiskd/src/kernel_hiding.rs`).** On KernelSU with SUSFS the kernel
    unmounts module traces per app at setuid. The daemon detects SUSFS once per boot (`ksu_susfs`
@@ -229,3 +230,65 @@ NeoZygisk — JingMatrix and contributors. NyaZygisk — NkBe and contributors. 
 changes above on top of their work. Crash protection, per-module results, the DenyList mode,
 the diagnostics bundle and the dmesg mirror follow ideas of YukiZygisk (Rouyashiki developers,
 Apache-2.0, https://github.com/Rouyashiki/YukiZygisk); no YukiZygisk code is included.
+
+## YukiPLT 192e931 (from `289d10b`)
+
+The `loader/src/external/yukiplt` submodule (Apache-2.0, Rouyashiki, authorship and notices
+unchanged) moved from `289d10b40254e43546400ab80f5ec84b23d71134` to
+`192e93119f14a52a7d28065834c8cddd6af01217`, the same pin as NyaZygisk `b376c83` ("bump YukiPLT to
+192e931", a gitlink-only change). The range holds three upstream commits:
+
+- `a811e6c` riscv64 support for NDK r30+ / API 37+ (explicit `R_RISCV_64` function-address
+  references). Not active here: NDK stays 27.2.12479018 and riscv64 does not link YukiPLT
+  (rv64hook / LSPlt fallback unchanged); the riscv64 `libzygisk.so` is byte-identical.
+- `bb32ba7` anchored negative load bias, safe ELF virtual-address resolution, narrowed
+  version tags, stricter PT_LOAD / PT_DYNAMIC / RELRO / relocation-table checks.
+- `192e931` zero-extends 32-bit `Elf32_Dyn::d_un.d_val` (signed in Bionic) before widening, so a
+  value with the high bit set is no longer a false integer overflow (ARM32 only; arm64's
+  `Elf64_Dyn` value is unsigned).
+
+`YUKIPLT_C_ABI_VERSION` stays 1; `YUKIPLT_C_FUNCTION_SELECTOR` now names
+`YUKIPLT_C_TYPE_NATIVE_FUNCTIONS`, which is `JUMP_SLOT | GLOB_DAT` on arm64, arm32 and x86_64
+(checked at compile time with the NDK), so the effective mask of KriZygisk's callers is the
+same. No KriZygisk source changed. Checks: `loader/test/zn_hook_host/run.sh all` gives the same
+74 PASS / 2 XFAIL (LSPlt mremap window) per case before and after, with no sanitizer finding;
+YukiPLT's own regressions pass 73/73 at `289d10b` and 76/76 at `192e931`. Release
+`libzygisk.so`: arm64-v8a +48 bytes, armeabi-v7a +512, x86_64 +288, riscv64 unchanged.
+This is a correctness update; no speed or memory change is claimed, and no device run of the
+new ELF cases was made.
+
+
+## Action output, automatic OnePlus resetprop, cover (after `da63dff`)
+
+KriZygisk-only changes, no upstream code involved:
+
+- Action (`diagnostics.sh status`): written for KernelSU Next's Action screen, which shows stdout
+  as one wrapped monospace text, drops stderr and renders no ANSI. A summary comes first (one row
+  per check with a plain `+ ! x ? -` marker), then notes, then the log tail apart, and the overall
+  result again as the last line; Russian follows the system locale. All rows go through one awk
+  process at the end. Exit status 1 only when something is broken.
+- Safe resetprop for OnePlus runs by itself once per boot after `sys.boot_completed`
+  (boot-completed.sh, or the Magisk `resetprop -w` chain): lock, one pass, no wait loop, no
+  config switch, skipped in Safe mode, read back with both resetprop and getprop. The WebUI card
+  and its strings are gone; the Action shows the last pass.
+- `banner.png`: the first cover's name and icon at the same size, lowered, with a clearer helix,
+  drawn from `docs/banner/build_svg.py`; `docs/banner/preview.js` lists overlaps over 24 card
+  shapes. It is served from `master` via the `banner=` URL and is not in the module ZIP.
+- `docs/perf/`: an owner-run, read-only measurement pass for comparing providers on the phone.
+
+## Release init after boot (from NyaZygisk 166423e, reworked)
+
+NyaZygisk `166423e` (PR #85) added an opt-in `detach_init_after_boot`: once Zygote is injected
+and system_server is up (and hyos_spawner on HyperOS), the monitor stops tracing PID 1, so init's
+`TracerPid` is 0 for the rest of the uptime. Its stop path also interrupts and releases stub
+parents and pre-exec candidates instead of only init. KriZygisk takes both, with two changes:
+
+- **A Zygote restart is still caught.** Before releasing init the monitor opens a `pidfd` on the
+  single injected Zygote of its ABI and waits on it in the event loop (no polling). When that
+  Zygote exits, init is traced again at once and a live attach (`rearm`) covers a Zygote init
+  forked before the seize, now and 3 s later. Without a `pidfd`, or with more than one Zygote,
+  init is not released. NyaZygisk loses Zygote restarts after the detach.
+- **Not used with the KRILIKD exec gate**, which never traces init in the first place.
+- `monitor_status=detached` (`monitor_stop_reason=detached after boot`, `monitor_mode` file
+  `ptrace_init_detached`) reads as a running monitor in the card, the WebUI, the Action screen
+  and AutoSystemBoost. `zygisk-ptrace ctl detach` asks for the same checks by hand.

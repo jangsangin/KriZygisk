@@ -34,6 +34,8 @@ cat > "$T/bin/getprop" <<'EOF'
 line=$(grep -m1 "^$1=" "$MOCK_DB") || { echo; exit 0; }
 v="${line#*=}"
 [ -n "${MOCK_MISMATCH_KEY:-}" ] && [ "$1" = "$MOCK_MISMATCH_KEY" ] && v="x$v"
+[ -n "${MOCK_GP_FORCE:-}" ] && [ "$1" = "${MOCK_GP_FORCE%%=*}" ] && v="${MOCK_GP_FORCE#*=}"
+[ -n "${MOCK_GP_EMPTY:-}" ] && case "$1" in ro.debuggable|ro.secure|ro.adb.secure|ro.force.debuggable) v="" ;; esac
 printf '%s\n' "$v"
 EOF
 chmod 755 "$T/bin/resetprop" "$T/bin/getprop"
@@ -53,11 +55,12 @@ setup() {
   : > "$C/log"
 }
 run() {  # ACTION [ARG] - env MOCK_* passed through
-  MOCK_DB="$C/db" MOCK_LOG="$C/log" SRP_WORK_DIR="$C/work" SRP_PROC="$C/proc" SRP_BOOT_WAIT="${SRP_BOOT_WAIT:-2}" \
+  MOCK_DB="$C/db" MOCK_LOG="$C/log" SRP_WORK_DIR="$C/work" SRP_PROC="$C/proc" SRP_SAFE_MARK="$C/safe_mode" \
     PATH="$T/bin:$PATH" "$SHELL_UNDER_TEST" "$SCRIPT" "$@" > "$C/out" 2>&1
 }
 st() { sed -n "s/^$1=//p" "$C/work/safe-resetprop.status" 2>/dev/null; }
 writes() { grep -c '^WRITE' "$C/log"; }
+reads() { grep -c '^READ' "$C/log"; }
 FORBIDDEN_RE='WRITE (ro\.boot\.|ro\.vendor\.boot\.|vendor\.boot\.|ro\.bootmode|ro\.build\.|ro\.oem_unlock|sys\.oem_unlock|ro\.is_ever_orange|ro\.secureboot|persist\.|ro\.product\.|ro\.serialno|ro\.warranty|ro\.vendor\.warranty)'
 DEBUG_PROPS="ro.debuggable=1
 ro.secure=0
@@ -138,7 +141,7 @@ w=$(grep '^WRITE' "$C/log" | tr '\n' ' ')
 setup t5a "$ONEPLUS" "$DEBUG_PROPS" "safe_resetprop=1
 "
 mkdir -p "$T/bin-norp"; cp "$T/bin/getprop" "$T/bin-norp/getprop"
-MOCK_DB="$C/db" MOCK_LOG="$C/log" SRP_WORK_DIR="$C/work" SRP_PROC="$C/proc" SRP_BOOT_WAIT=1 PATH="$T/bin-norp:/usr/bin:/bin" \
+MOCK_DB="$C/db" MOCK_LOG="$C/log" SRP_WORK_DIR="$C/work" SRP_PROC="$C/proc" SRP_SAFE_MARK="$C/safe_mode" PATH="$T/bin-norp:/usr/bin:/bin" \
   "$SHELL_UNDER_TEST" "$SCRIPT" boot >/dev/null 2>&1 || true
 [ "$(st state)" = error_no_resetprop ] && [ "$(writes)" = 0 ] && ok "5a no resetprop: error_no_resetprop, zero writes" || bad "5a state=$(st state)"
 setup t5b "$ONEPLUS" "$DEBUG_PROPS" "safe_resetprop=1
@@ -153,57 +156,58 @@ MOCK_MISMATCH_KEY=ro.secure run boot
 setup t5d "$ONEPLUS" "$DEBUG_PROPS" "safe_resetprop=1
 "
 MOCK_WRITE_NOOP=1 run boot
-[ "$(st state)" = error ] && [ "$(st applied)" = 0 ] && ok "5d write not read back: state=error, applied=0" || bad "5d state=$(st state)"
+[ "$(st state)" = error ] && [ "$(st applied)" = 0 ] && grep -q 'key.ro.secure=error_readback' "$C/work/safe-resetprop.status" && ok "5d write not read back: error_readback, state=error, applied=0" || bad "5d state=$(st state)"
+setup t5e "$ONEPLUS" "$DEBUG_PROPS" ""
+MOCK_GP_FORCE=ro.secure=0 run boot
+[ "$(st state)" = partial ] && [ "$(st applied)" = 3 ] && grep -q 'key.ro.secure=error_readback' "$C/work/safe-resetprop.status" \
+  && ok "5e resetprop reads the target but getprop does not: not counted as applied (independent read-back)" || bad "5e state=$(st state) $(cat "$C/work/safe-resetprop.status")"
+setup t5f "$ONEPLUS" "$DEBUG_PROPS" ""
+MOCK_GP_EMPTY=1 run boot
+[ "$(writes)" = 0 ] && [ "$(st errors)" = 4 ] && [ "$(st state)" = error ] && ok "5f getprop answers nothing: no key is 'not normal', zero writes" || bad "5f writes=$(writes) state=$(st state)"
 
-# 6. Before boot completion, and after the bounded wait: no writes, no process left.
-setup t6 "$(printf '%s\n' "$ONEPLUS" | sed 's/sys.boot_completed=1/sys.boot_completed=0/')" "$DEBUG_PROPS" "safe_resetprop=1
-"
-start=$(date +%s); SRP_BOOT_WAIT=2 run boot; took=$(( $(date +%s) - start ))
-[ "$(writes)" = 0 ] && [ "$(st state)" = waiting_boot ] && [ "$took" -le 4 ] && ! pgrep -f "$C/work" >/dev/null 2>&1 \
-  && ok "6 boot not completed: waiting_boot after a bounded ${took}s wait, zero writes, nothing left running" || bad "6 state=$(st state) took=$took"
-setup t6b "$(printf '%s\n' "$ONEPLUS" | sed 's/sys.boot_completed=1/sys.boot_completed=0/')" "$DEBUG_PROPS" "safe_resetprop=1
-"
-start=$(date +%s); run dry-run; took=$(( $(date +%s) - start ))
-[ "$(st state)" = waiting_boot ] && [ "$took" -le 1 ] && ok "6b manual action before boot: no waiting at all" || bad "6b"
+# 6. Before boot completion: no wait and no poll - waiting_boot at once, nothing read or written,
+#    the boot not marked; the boot-completed stage's call then does the pass.
+setup t6 "$(printf '%s\n' "$ONEPLUS" | sed 's/sys.boot_completed=1/sys.boot_completed=0/')" "$DEBUG_PROPS" ""
+start=$(date +%s); run boot; took=$(( $(date +%s) - start ))
+[ "$(writes)" = 0 ] && [ "$(reads)" = 0 ] && [ "$(st state)" = waiting_boot ] && [ "$took" -le 1 ] && [ ! -e "$C/work/safe-resetprop.boot" ] \
+  && ok "6 boot not completed: waiting_boot at once (${took}s), zero reads/writes, boot not marked" || bad "6 state=$(st state) took=$took"
+sed -i 's/^sys.boot_completed=0$/sys.boot_completed=1/' "$C/db"; run boot
+[ "$(writes)" = 4 ] && [ "$(st state)" = applied ] && ok "6 the boot-completed call then does the one pass" || bad "6 after completion writes=$(writes)"
+grep -v '^[[:space:]]*#' "$SCRIPT" | grep -Eq '\bsleep\b|while ' && bad "6 the script has a wait loop" || ok "6 no sleep or wait loop in the script"
+for a in dry-run apply "apply --confirm" bogus; do
+  setup t6u "$ONEPLUS" "$DEBUG_PROPS" ""; run $a
+  [ "$(writes)" = 0 ] && grep -q 'usage:' "$C/out" || bad "6 removed action '$a' still does something"
+done; ok "6 the removed preview/manual actions are usage errors with zero writes"
 
-# 7. Repeated boot callbacks and manual runs are idempotent.
-setup t7 "$ONEPLUS" "$DEBUG_PROPS" "safe_resetprop=1
-"
+# 7. Repeated calls, a late external change and a new boot.
+setup t7 "$ONEPLUS" "$DEBUG_PROPS" ""
 run boot; run boot; run boot
-[ "$(writes)" = 4 ] && ok "7 three boot callbacks in one boot: one pass, 4 writes" || bad "7 writes=$(writes)"
-run apply --confirm
-[ "$(writes)" = 4 ] && [ "$(st state)" = already_ok ] && ok "7 manual apply afterwards: already_ok, no new write" || bad "7 manual state=$(st state) writes=$(writes)"
+[ "$(writes)" = 4 ] && ok "7 three calls in one boot: one pass, 4 writes" || bad "7 writes=$(writes)"
+sed -i 's/^ro.debuggable=0$/ro.debuggable=1/' "$C/db"; r0=$(reads); run boot
+[ "$(writes)" = 4 ] && [ "$(reads)" = "$r0" ] && [ "$(st state)" = applied ] && ok "7 a later external change in the same boot: no fight, nothing read or written" || bad "7 late change writes=$(writes)"
 echo "99999999-2222-3333-4444-555555555555" > "$C/proc/sys/kernel/random/boot_id"
-printf '%s\n%s\n' "$ONEPLUS" "$DEBUG_PROPS" > "$C/db"
 run boot
-[ "$(writes)" = 8 ] && ok "7 a new boot is handled again" || bad "7 new boot writes=$(writes)"
-run apply
-[ "$(writes)" = 8 ] && grep -q 'needs --confirm' "$C/out" && ok "7 apply without --confirm writes nothing" || bad "7 apply w/o confirm"
+[ "$(writes)" = 5 ] && grep -q '^WRITE ro.debuggable=0$' "$C/log" && [ "$(st applied)" = 1 ] && [ "$(st already_ok)" = 3 ] \
+  && ok "7 the next boot checks again: only the changed key is written" || bad "7 new boot writes=$(writes) $(cat "$C/work/safe-resetprop.status")"
+setup t7s "$ONEPLUS" "$DEBUG_PROPS" ""; : > "$C/safe_mode"; run boot
+[ "$(writes)" = 0 ] && [ "$(reads)" = 0 ] && [ "$(st state)" = safe_mode ] && ok "7 Safe mode boot: zero reads, zero writes, state=safe_mode" || bad "7 safe mode writes=$(writes) state=$(st state)"
+setup t7o "$ONEPLUS" "ro.debuggable=0
+ro.secure=1
+ro.adb.secure=1
+ro.force.debuggable=0" ""; run boot
+[ "$(writes)" = 0 ] && [ "$(reads)" = 4 ] && [ "$(st state)" = already_ok ] && [ "$(st already_ok)" = 4 ] && ok "7 all normal: 4 reads, zero writes" || bad "7 all normal writes=$(writes) reads=$(reads)"
 
-# 8. Hostile inputs: duplicates, conflicts, oversized, CRLF, NUL, injection strings.
+# 8. config.prop is never read: no line in it switches the pass off or reaches resetprop.
 i=0
-for cfg in "safe_resetprop=1
-safe_resetprop=0
-" "safe_resetprop=1
-safe_resetprop=1
+for cfg in "safe_resetprop=0
 " "safe_resetprop=1;touch $T/pwned
 " "safe_resetprop=\$(touch $T/pwned)
-" "safe_resetprop=1@SP@
-" "safe_resetprop=1
+" "" "ro.boot.verifiedbootstate=green
 "; do
   i=$((i + 1)); setup "t8$i" "$ONEPLUS" "$DEBUG_PROPS" "$cfg"
-  [ "$i" = 5 ] && printf 'safe_resetprop=1 \n' > "$C/work/config.prop"   # a trailing blank
-  [ "$i" = 6 ] && printf 'safe_resetprop=1\r\n' > "$C/work/config.prop"  # CRLF
   run boot
-  [ "$(writes)" = 0 ] && [ "$(st state)" = off ] && ok "8.$i hostile switch line: stays off, zero writes" || bad "8.$i writes=$(writes) state=$(st state)"
+  [ "$(writes)" = 4 ] && [ "$(st state)" = applied ] && [ ! -e "$T/pwned" ] && ok "8.$i config content ignored: the 4 allowlisted writes only" || bad "8.$i writes=$(writes) state=$(st state)"
 done
-setup t8nul "$ONEPLUS" "$DEBUG_PROPS" ""
-printf 'safe_resetprop=1\n\000x\n' > "$C/work/config.prop"; run boot
-[ "$(writes)" = 0 ] && [ "$(st state)" = off ] && ok "8 NUL in config: off, zero writes" || bad "8 NUL"
-setup t8big "$ONEPLUS" "$DEBUG_PROPS" "safe_resetprop=1
-"
-head -c 600000 /dev/zero | tr '\000' '#' >> "$C/work/config.prop"; run boot
-[ "$(writes)" = 0 ] && [ "$(st state)" = off ] && ok "8 oversized config: off, zero writes" || bad "8 big"
 setup t8val "$ONEPLUS" "ro.debuggable=\$(touch $T/pwned)
 ro.secure=;touch $T/pwned
 ro.adb.secure=\`touch $T/pwned\`" "safe_resetprop=1
@@ -218,19 +222,19 @@ for d in "$T"/t*/log; do grep -q 'vbmeta' "$d" && fail9=1; done
 [ "$fail9" = 0 ] && ok "9 no vbmeta key read or written in any run" || bad "9 vbmeta touched"
 grep -v '^[[:space:]]*#' "$SCRIPT" | grep -q 'urandom\|vbmeta\|ro\.boot\.' && bad "9 the script mentions urandom/vbmeta outside comments" || ok "9 no digest generator in the script"
 
-# 10. Default OFF; an upgrade with a legacy spoof.prop neither enables the mode nor runs the list.
-setup t10 "$ONEPLUS" "$DEBUG_PROPS" "exclude_apps=com.a
-"
-cp "$T/t3/work/spoof.prop" "$C/work/spoof.prop"
-start=$(date +%s); run boot; took=$(( $(date +%s) - start ))
-[ "$(writes)" = 0 ] && [ "$(st state)" = off ] && [ "$took" -le 1 ] && ! grep -q '^READ' "$C/log" \
-  && ok "10 default OFF with a legacy spoof.prop: zero writes, zero reads, no waiting" || bad "10 writes=$(writes) state=$(st state)"
-# The loader starts this script itself at the service stage ("late" -> "boot"); no shim, and no
-# file that would read the legacy list ships.
-STAGE="$HERE/../../../loader/src/ptracer/stage.cpp"
+# 10. Automatic: no config at all and a legacy spoof.prop - the list is never read, the pass runs.
+setup t10 "$ONEPLUS" "$DEBUG_PROPS" ""
+rm -f "$C/work/config.prop"; cp "$T/t3/work/spoof.prop" "$C/work/spoof.prop"
+run boot
+[ "$(writes)" = 4 ] && [ "$(st state)" = applied ] && [ "$(st legacy_spoof_prop)" = present_not_applied ] && ! grep -Eq "$FORBIDDEN_RE" "$C/log" \
+  && ok "10 automatic without a switch; the legacy spoof.prop is reported, never applied" || bad "10 writes=$(writes) state=$(st state)"
+# Where it runs: the boot-completed stage (KernelSU/APatch), Magisk's resetprop -w path, and the
+# loader's service-stage call, which only says waiting_boot before the boot is complete.
+STAGE="$HERE/../../../loader/src/ptracer/stage.cpp"; SRC="$HERE/../../src"
 grep -q 'moddir + "/safe-resetprop.sh"' "$STAGE" && grep -q 'run_shell_script(moddir, script, "boot", async)' "$STAGE" \
-  && [ ! -e "$HERE/../../src/spoof-props.sh" ] && [ -f "$C/work/spoof.prop" ] \
-  && ok "10 the loader runs safe-resetprop.sh boot directly; no spoof-props.sh ships, user file kept" || bad "10 loader call"
+  && grep -q 'sh "$MODDIR/safe-resetprop.sh" boot' "$SRC/boot-completed.sh" \
+  && grep -q 'resetprop -w sys.boot_completed 0 && .*sh "$MODDIR/safe-resetprop.sh" boot' "$SRC/service.sh" \
+  && [ ! -e "$SRC/spoof-props.sh" ] && ok "10 one pass per boot from the existing stages; no spoof-props.sh ships" || bad "10 stage wiring"
 
 # 11. The status never says applied when nothing was written.
 setup t11 "$ONEPLUS" "ro.debuggable=0
@@ -239,11 +243,7 @@ ro.secure=1" "safe_resetprop=1
 run boot
 [ "$(st state)" = already_ok ] && [ "$(st applied)" = 0 ] && [ "$(st skipped_absent)" = 2 ] && ok "11 all already_ok/absent: state=already_ok, applied=0" || bad "11 state=$(st state)"
 
-# Dry-run previews without writing, with the switch off too.
-setup tdry "$ONEPLUS" "$DEBUG_PROPS" ""
-run dry-run
-[ "$(writes)" = 0 ] && [ "$(st state)" = dry_run ] && [ "$(st would_set)" = 4 ] && ok "dry-run: 4 would_set, zero writes (switch off)" || bad "dry-run state=$(st state)"
-grep -Eq '=(1|0)$' "$C/work/safe-resetprop.status" >/dev/null
+setup tid "$ONEPLUS" "$DEBUG_PROPS" ""; run boot
 grep -E 'serial|imei|model|brand|manufacturer|OnePlus' "$C/work/safe-resetprop.status" && bad "status leaks device identity" || ok "status: no device identity strings"
 
 echo "safe-resetprop ($SHELL_UNDER_TEST): $PASS passed, $FAIL failed"

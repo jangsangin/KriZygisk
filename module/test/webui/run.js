@@ -13,13 +13,12 @@ const b64 = (s) => Buffer.from(s, 'utf8').toString('base64');
 const PROP = 'version=v2.7\nmonitor_status=running\nzygote_64_status=injected\ndaemon_64_status=running\nroot_implementation=KernelSU\ndevice_kernel=6.6.66-android15-8-gabcdef\ndevice_sdk=36\ndevice_abi=arm64-v8a\nmodules_list=[{"name":"lsposed","type":"zygisk","companion":true},{"name":"znmod","type":"next","target":"surfaceflinger"}]\n';
 const MODULES = '@@NZMOD@@ lsposed\nname=LSPosed\nversion=v1.10\nauthor=LSPosed Developers\ndescription=A Riru/Zygisk module\n@@NZMOD@@ znmod\nname=ZN Module\nversion=1\nauthor=someone\n';
 const WATCH_OK = 'schema=1\nwatcher_mode=inotify\nwatcher_watch_state=active\nreload_total=3\nreload_success=2\nreload_unchanged=1\nreload_error=0\ncoalesced_events_total=7\noverflow_total=0\nrewatch_total=0\nlast_result=applied\nlast_error=none\nlast_reload_monotonic_ms=123456\ngeneration=2\n';
-const SRP_OK = 'schema=1\nstate=already_ok\naction=boot\ndevice=oneplus\ncompat=untested\napplied=0\nalready_ok=3\nskipped_absent=1\nwould_set=0\nerrors=0\nlegacy_spoof_prop=present_not_applied\nkey.ro.debuggable=already_ok\nkey.ro.secure=already_ok\nkey.ro.adb.secure=already_ok\nkey.ro.force.debuggable=skipped_absent\n';
 const MEM = 'zygisk-ptrace64 1180\nzygiskd64 1720\nzygiskd64-lsposed 650\nnot-ours 99999\nzygiskd64 x\n';
 const APPS = 'package:com.example.app\npackage:org.very.long.package.name.that.keeps.going.and.going.forever.app\npackage:com.shared.one\n---UIDS---\ncom.example.app 10123\norg.very.long.package.name.that.keeps.going.and.going.forever.app 10124\ncom.shared.one 10200\ncom.shared.two 10200\nandroid 1000\n';
 
 function statusOut(o) {
-  o = Object.assign({ prop: PROP, root: 'root=KernelSU\nversion_text=ksud 1.0.0\n', rom: 'ro.build.version.oplusrom.display=ColorOS 16.0\n', config: 'exclude_apps=com.example.app\n', modules: MODULES, watch: WATCH_OK, srp: SRP_OK, asb: '', kh: '', cp: '', ms: '', bg: '', mm: '', mem: MEM }, o || {});
-  return ['PROP', 'ROOT', 'ROM', 'ASB', 'CONFIG', 'MODULES', 'WATCH', 'SRP', 'KH', 'CP', 'MS', 'BG', 'MM', 'MEM'].map((k) => `---${k}---\n${o[k.toLowerCase()] ? b64(o[k.toLowerCase()]) : ''}`).join('\n') + '\n';
+  o = Object.assign({ prop: PROP, root: 'root=KernelSU\nversion_text=ksud 1.0.0\n', rom: 'ro.build.version.oplusrom.display=ColorOS 16.0\n', config: 'exclude_apps=com.example.app\n', modules: MODULES, watch: WATCH_OK, asb: '', kh: '', cp: '', ms: '', bg: '', mm: '', mem: MEM }, o || {});
+  return ['PROP', 'ROOT', 'ROM', 'ASB', 'CONFIG', 'MODULES', 'WATCH', 'KH', 'CP', 'MS', 'BG', 'MM', 'MEM'].map((k) => `---${k}---\n${o[k.toLowerCase()] ? b64(o[k.toLowerCase()]) : ''}`).join('\n') + '\n';
 }
 
 async function open(browser, opt) {
@@ -70,13 +69,10 @@ async function open(browser, opt) {
     ok(!r.ph.length, 'placeholders differ between languages: ' + r.ph);
     ok([...html.matchAll(/data-lang="([a-zA-Z-]+)"/g)].map((m) => m[1]).join() === 'ru,en,zh,ar,ko', 'language selector RU, EN, 中文, العربية, 한국어');
     const used = new Set([...html.matchAll(/data-i18n(?:-placeholder|-aria)?="([a-z_]+)"/g)].map((m) => m[1]).concat([...src.matchAll(/\bt\("([a-z_]+)"/g)].map((m) => m[1])));
-    ['wm_', 'ws_', 'wr_', 'we_', 'srp_st_', 'srp_k_', 'status_'].forEach(() => {});
     const missing = [...used].filter((k) => !r.ru.includes(k));
     ok(!missing.length, 'keys used but not in ru: ' + missing);
     const dyn = { wm_: ['inotify', 'degraded', 'error', 'starting', 'stopped', 'missing'], ws_: ['active', 'ancestor', 'lost'], wr_: ['initial', 'applied', 'unchanged', 'error', 'none'],
-      we_: ['io', 'permission', 'too_large', 'not_utf8', 'nul', 'malformed', 'bad_package', 'bad_value', 'packages_list', 'inotify_init', 'watch_add', 'poll', 'read'],
-      srp_st_: ['off', 'unsupported_device', 'unknown', 'conflicting', 'waiting_boot', 'dry_run', 'already_ok', 'applied', 'partial', 'error', 'error_no_resetprop', 'busy', 'none'],
-      srp_k_: ['already_ok', 'skipped_absent', 'would_set', 'applied', 'error_read_mismatch', 'error_write'] };
+      we_: ['io', 'permission', 'too_large', 'not_utf8', 'nul', 'malformed', 'bad_package', 'bad_value', 'packages_list', 'inotify_init', 'watch_add', 'poll', 'read'] };
     const dmiss = Object.keys(dyn).flatMap((pre) => dyn[pre].map((c) => pre + c)).filter((k) => !r.ru.includes(k));
     ok(!dmiss.length, 'dynamic status keys missing in ru: ' + dmiss);
     ok(!/setInterval\s*\(/.test(src), 'setInterval in script.js');
@@ -230,7 +226,7 @@ async function open(browser, opt) {
     ok(!errs.length, 'no page errors while switching themes ' + errs);
     // Liquid Glass keeps the dark text palette: same contrast tokens as dark.
     const tok = await p.evaluate(() => { document.documentElement.dataset.theme = 'glass'; const v = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(); return ['--text', '--muted', '--panel', '--accent-text', '--good', '--warn', '--bad'].map(v).join(' '); });
-    ok(tok === '#ECEEF1 #A3AAB5 #0A0C0F #5FF5CF #72D898 #F2B366 #FF9E94', 'glass text tokens = dark ' + tok);
+    ok(tok === '#ECEEF1 #A3AAB5 #0A0C0F #5FF0C2 #72D898 #F2B366 #FF9E94', 'glass text tokens = dark ' + tok);
     // Edge to edge: insets from the manager move the content clear of the system bars.
     const pad = await p.evaluate(() => {
       const s = document.createElement('style'); s.textContent = ':root{--window-inset-top:40px;--window-inset-bottom:24px}'; document.head.appendChild(s);
@@ -293,52 +289,26 @@ async function open(browser, opt) {
     const r = await c.p.evaluate(() => { const h = document.getElementById('hero'); const cs = getComputedStyle(h);
       return { tone: h.className, bg: cs.backgroundImage + ' ' + cs.backgroundColor, title: getComputedStyle(document.getElementById('hero-title')).color,
         value: getComputedStyle(document.getElementById('v-monitor')).color, card: getComputedStyle(document.querySelector('.card')).backgroundImage + ' ' + getComputedStyle(document.querySelector('.card')).backgroundColor }; });
-    ok(/tone-ok/.test(r.tone) && /rgba\(0, 240, 180/.test(r.bg) && !/rgb\(13, 31, 20\)/.test(r.bg) && r.title === 'rgb(0, 240, 180)' && r.value === 'rgb(95, 245, 207)', `ASB-hue hero ${theme} ` + JSON.stringify(r));
+    // The cover's emerald (#3EE6B0) and mint (#5FF0C2) since the owner aligned the WebUI with banner.png.
+    ok(/tone-ok/.test(r.tone) && /rgba\(62, 230, 176/.test(r.bg) && !/rgb\(13, 31, 20\)/.test(r.bg) && r.title === 'rgb(62, 230, 176)' && r.value === 'rgb(95, 240, 194)', `ASB-hue hero ${theme} ` + JSON.stringify(r));
     if (theme === 'dark') ok(/rgb\(6, 8, 10\)/.test(r.card), 'darker AMOLED cards ' + r.card);
     await c.ctx.close();
   }
 
-  // ---- watcher and safe resetprop rendering, hostile values, actions
+  // ---- watcher rendering, hostile values
   {
-    const hostile = 'state=applied\napplied=<img src=x onerror=alert(1)>\nalready_ok=1\nskipped_absent=0\nerrors=0\nkey.ro.debuggable=applied:0\nkey.ro.secure=<b>x</b>\nkey.ro.build.type=applied:user\nkey.persist.x=applied:1\nlegacy_spoof_prop=absent\n';
-    const { p, ctx } = await open(browser, { status: { srp: hostile, watch: 'watcher_mode=<script>x</script>\nlast_result=error\nlast_error=malformed\nreload_total=9\n' }, wait: 500 });
-    const r = await p.evaluate(() => ({ state: document.getElementById('v-srp-state').textContent, counts: document.getElementById('v-srp-counts').textContent,
-      keys: [...document.querySelectorAll('#srp-keys li')].map((l) => l.textContent), imgs: document.querySelectorAll('#srp-keys img, .card img').length,
+    const { p, ctx } = await open(browser, { status: { watch: 'watcher_mode=<script>x</script>\nlast_result=error\nlast_error=malformed\nreload_total=9\n' }, wait: 500 });
+    const r = await p.evaluate(() => ({ imgs: document.querySelectorAll('.card img').length,
       mode: document.getElementById('v-watch-mode').textContent, last: document.getElementById('v-watch-last').textContent }));
-    ok(r.imgs === 0 && !/[<>]/.test(r.counts + r.keys.join('') + r.mode), 'hostile status values inert ' + JSON.stringify(r));
-    ok(r.keys.length === 1 && /ro\.debuggable/.test(r.keys[0]) && !r.keys.join('').includes('ro.build') && !r.keys.join('').includes('persist'), 'only allowlisted keys shown ' + JSON.stringify(r.keys));
+    ok(r.imgs === 0 && !/[<>]/.test(r.mode), 'hostile status values inert ' + JSON.stringify(r));
     ok(/Отклонено/.test(r.last) && /повреждённая строка/.test(r.last), 'watcher error shown with the kept list ' + r.last);
     await ctx.close();
   }
-  for (const [name, srp, wantState, notState] of [
-    ['all already ok', SRP_OK, 'Всё уже в норме: ничего не изменено', 'Применено'],
-    ['applied', SRP_OK.replace('state=already_ok', 'state=applied').replace('applied=0', 'applied=2'), 'Применено', 'Всё уже в норме'],
-    ['partial', SRP_OK.replace('state=already_ok', 'state=partial'), 'Применено частично: есть ошибки', 'Применено\u0000'],
-    ['unsupported', 'state=unsupported_device\napplied=0\nalready_ok=0\nskipped_absent=0\nerrors=0\n', 'Устройство не OnePlus: ничего не меняется', 'Применено'],
-    ['none', '', 'Ещё не запускалось', 'Применено']]) {
-    const { p, ctx } = await open(browser, { status: { srp }, wait: 400 });
-    const s = await p.evaluate(() => document.getElementById('v-srp-state').textContent);
-    ok(s === wantState && s !== notState, `srp state ${name}: ${s}`);
-    await ctx.close();
-  }
+  // ---- v2.8: the safe resetprop card is gone; the pass runs by itself at boot (no UI, no API)
   {
+    ok(!/srp|safe-resetprop|safe_resetprop|SRP_/.test(html + src), 'no resetprop card, handler, endpoint, constant or string left in the WebUI');
+    ok(!/\.key-list|\.confirm\b/.test(css), 'no CSS left for the removed card');
     const { p, ctx } = await open(browser, { wait: 400 });
-    let r = await p.evaluate(() => ({ off: document.getElementById('safe-resetprop').checked, disabled: document.getElementById('btn-srp-apply').disabled }));
-    ok(!r.off && r.disabled, 'switch OFF by default and manual apply disabled ' + JSON.stringify(r));
-    await p.click('#btn-srp-dry'); await p.waitForTimeout(200);
-    let cmds = await p.evaluate(() => window.__cmds.filter((c) => /safe-resetprop\.sh/.test(c)));
-    ok(cmds.length === 1 && cmds[0] === 'sh /data/adb/modules/zygisksu/safe-resetprop.sh dry-run', 'dry-run command ' + cmds);
-    await p.click('label[for="safe-resetprop"]'); await p.waitForTimeout(200);
-    cmds = await p.evaluate(() => window.__cmds.filter((c) => /safe_resetprop=1/.test(c)));
-    ok(cmds.length === 1 && /config\.prop\.tmp/.test(cmds[0]) && /mv \/data\/system_de\/nyazygisk\/config\.prop\.tmp/.test(cmds[0]), 'switch writes safe_resetprop=1 atomically');
-    await p.click('#btn-srp-apply'); await p.waitForTimeout(100);
-    r = await p.evaluate(() => ({ shown: !document.getElementById('srp-confirm').hidden, ran: window.__cmds.some((c) => /apply --confirm/.test(c)) }));
-    ok(r.shown && !r.ran, 'apply asks first, runs nothing yet ' + JSON.stringify(r));
-    await p.click('#btn-srp-cancel'); await p.waitForTimeout(100);
-    ok(await p.evaluate(() => document.getElementById('srp-confirm').hidden && !window.__cmds.some((c) => /apply --confirm/.test(c))), 'cancel runs nothing');
-    await p.click('#btn-srp-apply'); await p.click('#btn-srp-confirm'); await p.waitForTimeout(200);
-    cmds = await p.evaluate(() => window.__cmds.filter((c) => /apply --confirm/.test(c)));
-    ok(cmds.length === 1 && cmds[0] === 'sh /data/adb/modules/zygisksu/safe-resetprop.sh apply --confirm', 'confirmed apply runs once ' + cmds);
     // no background work: no timer after the page settled
     const t0 = await p.evaluate(() => window.__timers); const n0 = await p.evaluate(() => window.__cmds.length);
     await p.waitForTimeout(3000);
@@ -406,6 +376,8 @@ async function open(browser, opt) {
       ok(!r.cp && r.dm && r.pressed === 'false,true,false' && r.hint === 'Размонтировать и не загружать модули', 'settings read from config.prop ' + JSON.stringify(r));
       await p.click('#denylist-mode-select button[data-mode="0"]'); await p.waitForTimeout(200);
       await p.click('label[for="crash-protection"]'); await p.waitForTimeout(200);
+      // "Log to dmesg" lives in the Diagnostics panel: open it, then tap.
+      await p.click('#btn-fold-diag'); await p.waitForTimeout(100);
       await p.click('label[for="dmesg-log"]'); await p.waitForTimeout(200);
       const cmds = await p.evaluate(() => window.__cmds.filter((c) => /config\.prop\.tmp/.test(c)).map((c) => (c.match(/printf '([a-z_]+=[0-9])/) || [])[1]));
       ok(cmds.join(',') === 'denylist_mode=0,crash_protection=1,dmesg_log=0', 'settings written ' + cmds.join(','));
@@ -420,14 +392,14 @@ async function open(browser, opt) {
       ok(def.cp && !def.dm && def.mode === '2', 'defaults: protection on, dmesg off, mode 2 ' + JSON.stringify(def));
       const before = await p.evaluate(() => window.__cmds.filter((c) => /diagnostics/.test(c)).length);
       ok(before === 0, 'no report is built without a tap');
-      await p.click('#btn-report'); await p.waitForTimeout(300);
+      await p.click('#btn-fold-diag'); await p.click('#btn-report'); await p.waitForTimeout(300);
       const r = await p.evaluate(() => ({ cmds: window.__cmds.filter((c) => /diagnostics/.test(c)), out: document.getElementById('v-report').textContent }));
       ok(r.cmds.length === 1 && r.cmds[0] === 'sh /data/adb/modules/zygisksu/diagnostics.sh export' && r.out === '/sdcard/Download/KriZygisk-report-20261130-120000.tar.gz', 'report on tap ' + JSON.stringify(r));
       await ctx.close();
     }
     for (const [name, report] of [['failed', { code: 1, stdout: '' }], ['odd path', { code: 0, stdout: '<b>x</b>; rm -rf /\n' }]]) {
       const { p, ctx } = await open(browser, { report, wait: 400 });
-      await p.click('#btn-report'); await p.waitForTimeout(300);
+      await p.click('#btn-fold-diag'); await p.click('#btn-report'); await p.waitForTimeout(300);
       const r = await p.evaluate(() => ({ out: document.getElementById('v-report').textContent, toast: document.getElementById('toast').className }));
       ok(r.out === '' && /error/.test(r.toast), `report ${name}: no path shown, error toast ` + JSON.stringify(r));
       await ctx.close();
@@ -439,7 +411,7 @@ async function open(browser, opt) {
     ok(await a.p.evaluate(() => document.getElementById('v-watch-mode').textContent.length > 0 && document.getElementById('btn-reload').disabled), 'loading state');
     await a.ctx.close();
     const b = await open(browser, { noBridge: true, wait: 300 });
-    ok(await b.p.evaluate(() => /Не найден поддерживаемый мост/.test(document.getElementById('toast').textContent) && document.getElementById('v-srp-state').textContent === 'Ещё не запускалось'), 'no bridge: error toast and neutral states');
+    ok(await b.p.evaluate(() => /Не найден поддерживаемый мост/.test(document.getElementById('toast').textContent)), 'no bridge: error toast and neutral states');
     await b.ctx.close();
     const c = await open(browser, { apps: '---UIDS---\n', status: { modules: '', prop: PROP.replace(/modules_list=.*\n/, ''), watch: '' }, wait: 400 });
     const e = await c.p.evaluate(() => { setTab('apps'); return { apps: document.getElementById('app-list').textContent.trim(), mods: document.getElementById('module-list').textContent.trim(), watch: document.getElementById('v-watch-mode').textContent }; });
@@ -455,11 +427,20 @@ async function open(browser, opt) {
     r = await p.evaluate(() => ({ s: shortVersion('v2.6-kri.1 (433-c58f29e-release)'), d: shortVersion('v2.7-debug'), e: shortVersion('') }));
     ok(r.s === 'v2.6-kri.1' && r.d === 'v2.7-debug' && r.e === '', 'older long versions are shortened: ' + JSON.stringify(r));
     r = await p.evaluate(() => [...document.querySelectorAll('#view-overview > section')].map((x) => x.id || x.getAttribute('aria-labelledby')));
-    ok(r.join() === 'hero,h-settings,folds,h-srp,h-diag', 'overview order: status, settings, device/modules row, resetprop, diagnostics: ' + r);
+    ok(r.join() === 'hero,h-settings,folds', 'overview order: status, settings, the device/modules/diagnostics row: ' + r);
+    // Device and Diagnostics: two equal buttons in one row; Active modules: a full-width row of
+    // its own below them. The Diagnostics panel holds the dmesg switch (no longer in the
+    // settings), the report and the watcher.
+    r = await p.evaluate(() => { const b = ['env', 'diag'].map((n) => document.getElementById('btn-fold-' + n).getBoundingClientRect()), m = document.getElementById('btn-fold-modules').getBoundingClientRect();
+      return { top: Math.abs(b[0].top - b[1].top), w: Math.abs(b[0].width - b[1].width), h: Math.abs(b[0].height - b[1].height),
+        order: b[0].right <= b[1].left + 0.5 && m.top >= Math.max(b[0].bottom, b[1].bottom) && Math.abs(m.left - b[0].left) < 1 && Math.abs(m.right - b[1].right) < 1,
+        dmesgIn: !!document.querySelector('#panel-diag #dmesg-log') && !document.querySelector('[aria-labelledby="h-settings"] #dmesg-log'),
+        report: !!document.querySelector('#panel-diag #btn-report') && !!document.querySelector('#panel-diag #v-watch-state'), closed: document.getElementById('panel-diag').hidden }; });
+    ok(r.top < 1 && r.w < 1 && r.h < 1 && r.order && r.dmesgIn && r.report && r.closed, 'device + diagnostics in one row, active modules in its own row; diagnostics content behind its button: ' + JSON.stringify(r));
     r = await p.evaluate(() => { const a = document.getElementById('btn-fold-env').getBoundingClientRect(), b = document.getElementById('btn-fold-modules').getBoundingClientRect(), st = document.querySelector('[aria-labelledby="h-settings"]').getBoundingClientRect();
-      return { row: Math.abs(a.top - b.top) < 1 && a.right <= b.left + 0.5, under: a.top > st.bottom, env: document.getElementById('panel-env').hidden, mods: document.getElementById('panel-modules').hidden,
+      return { row: b.top >= a.bottom, under: a.top > st.bottom, env: document.getElementById('panel-env').hidden, mods: document.getElementById('panel-modules').hidden,
         ms: document.getElementById('v-modules-sub').textContent, es: document.getElementById('v-env-sub').textContent, n: document.getElementById('v-modules-count').textContent }; });
-    ok(r.row && r.under && r.env && r.mods && r.ms === 'LSPosed · ZN Module' && r.es === 'KernelSU · ColorOS 16.0 · SDK 36' && r.n === '2', 'device and modules: one row under the settings, closed, with a digest: ' + JSON.stringify(r));
+    ok(r.row && r.under && r.env && r.mods && r.ms === 'LSPosed · ZN Module' && r.es === 'KernelSU · ColorOS 16.0 · SDK 36' && r.n === '2', 'device row, then the modules row, under the settings, closed, with a digest: ' + JSON.stringify(r));
     await p.click('#btn-fold-env');
     r = await p.evaluate(() => ({ env: !document.getElementById('panel-env').hidden && document.getElementById('v-kernel').getBoundingClientRect().height > 0, exp: document.getElementById('btn-fold-env').getAttribute('aria-expanded') }));
     ok(r.env && r.exp === 'true', 'tapping the device button opens its panel: ' + JSON.stringify(r));
@@ -468,6 +449,11 @@ async function open(browser, opt) {
     ok(r.env && r.mods, 'one panel at a time: ' + JSON.stringify(r));
     await p.click('#btn-fold-modules');
     ok(await p.evaluate(() => document.getElementById('panel-modules').hidden), 'a second tap closes it');
+    await p.click('#btn-fold-diag');
+    r = await p.evaluate(() => ({ diag: !document.getElementById('panel-diag').hidden && document.getElementById('dmesg-log').closest('label').getBoundingClientRect().height > 0,
+      env: document.getElementById('panel-env').hidden, mods: document.getElementById('panel-modules').hidden, sub: document.getElementById('v-diag-sub').textContent }));
+    ok(r.diag && r.env && r.mods, 'the diagnostics button opens its panel alone: ' + JSON.stringify(r));
+    await p.click('#btn-fold-diag');
     r = await p.evaluate(() => { const s = [...document.querySelectorAll('[aria-labelledby="h-settings"] .strong')].map((e) => e.id || e.getAttribute('data-i18n')); return s.slice(0, 2).join(); });
     ok(r === 'plt-engine-label,anonymous_memory', 'PLT hook engine comes first in the settings: ' + r);
     await p.click('#btn-lang');
@@ -478,12 +464,18 @@ async function open(browser, opt) {
     ok(await p.evaluate(() => document.getElementById('lang-select').hidden), 'a tap elsewhere closes the language menu');
     ok(await p.evaluate(() => !document.querySelector('[aria-labelledby="h-settings"] #lang-select')), 'no language row in the settings any more');
     ok(await p.evaluate(() => document.querySelector('[data-tab="apps"] .tab-label').textContent.trim().startsWith('Apps · ')), 'nav bar says Apps');
-    r = await p.evaluate(() => ({ srp: document.getElementById('v-srp-state').closest('summary') !== null, watch: document.getElementById('v-watch-state').closest('summary') !== null, open: document.querySelectorAll('details.more[open]').length }));
-    ok(r.srp && r.watch && r.open === 0, 'key values stay in the folded summaries: ' + JSON.stringify(r));
+    r = await p.evaluate(() => ({ watch: document.getElementById('v-watch-state').closest('summary') !== null, open: document.querySelectorAll('details.more[open]').length }));
+    ok(r.watch && r.open === 0, 'key values stay in the folded summaries: ' + JSON.stringify(r));
     await ctx.close();
     const g = await open(browser, { storage: { 'krizygisk.lang': 'en' }, status: { mm: 'exec_gate\n', prop: PROP.replace('monitor_status=running', 'monitor_status=tracing') } });
     ok(await g.p.evaluate(() => document.getElementById('v-monitor').textContent === 'Exec gate' && document.getElementById('v-monitor').classList.contains('value-good')), 'exec gate shown instead of tracing');
     await g.ctx.close();
+    const dt = await open(browser, { storage: { 'krizygisk.lang': 'en' }, status: { mm: 'ptrace_init_detached\n', prop: PROP.replace('monitor_status=running', 'monitor_status=detached') } });
+    let dq = await dt.p.evaluate(() => ({ v: document.getElementById('v-monitor').textContent, good: document.getElementById('v-monitor').classList.contains('value-good'), hero: document.getElementById('hero').className }));
+    ok(dq.v === 'Init released' && dq.good && /tone-ok/.test(dq.hero), 'init released after boot reads as working: ' + JSON.stringify(dq));
+    await dt.p.click('label[for="detach-init"] .switch'); await dt.p.waitForTimeout(150);
+    ok(await dt.p.evaluate(() => window.__cmds.some((c) => /detach_init_after_boot/.test(c) && /=1/.test(c))), 'the release-init switch writes detach_init_after_boot=1');
+    await dt.ctx.close();
     const sm = await open(browser, { storage: { 'krizygisk.lang': 'en' }, status: { bg: 'schema=1\nstate=safe\nfailed_boots=2\nlimit=2\n' } });
     let q = await sm.p.evaluate(() => ({ shown: !document.getElementById('v-safe').hidden, cls: document.getElementById('hero').className, title: document.getElementById('hero-title').textContent, sub: document.getElementById('hero-sub').textContent }));
     ok(q.shown && /tone-warn/.test(q.cls) && q.title === 'Safe mode' && /2 boots in a row/.test(q.sub), 'safe mode hero: ' + JSON.stringify(q));

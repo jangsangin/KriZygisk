@@ -490,8 +490,11 @@ impl Loop {
                 None => -1,
                 Some((first, last, _)) => {
                     let due = (last + DEBOUNCE).min(first + MAX_DELAY);
+                    // Rounded UP to whole milliseconds: truncated, the last fraction of every
+                    // debounce became a 0 ms poll() spinning until `due` (~2000 wakeups a save).
                     due.saturating_duration_since(Instant::now())
-                        .as_millis()
+                        .as_micros()
+                        .div_ceil(1000)
                         .min(i32::MAX as u128) as libc::c_int
                 }
             };

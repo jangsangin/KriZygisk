@@ -873,3 +873,26 @@ fn classify_truncated_and_names() {
         "another descriptor"
     );
 }
+
+/// Debounce wait: the poll timeout to the batch deadline was truncated to whole milliseconds,
+/// so the last sub-millisecond of every debounce became a 0 ms poll() that spun until the
+/// deadline: about 2000 wakeups for ONE config save on the host. Rounded up, a save costs a
+/// handful (the events and the deadline).
+#[test]
+fn debounce_wait_does_not_spin() {
+    let e = env("spin");
+    let r = start(&e);
+    assert!(r.wait_batches(1, 2000));
+    let mut worst = 0;
+    for i in 0..5u64 {
+        thread::sleep(Duration::from_millis(300));
+        let w0 = r.status.wakeups_total.load(Ordering::SeqCst);
+        save_atomic(&e.cfg, &format!("exclude_apps=com.example.spin{i}\n"));
+        assert!(r.wait_batches(2 + i as usize, 3000), "save {i} produced no batch");
+        thread::sleep(Duration::from_millis(300));
+        worst = worst.max(r.status.wakeups_total.load(Ordering::SeqCst) - w0);
+    }
+    eprintln!("debounce_wait_does_not_spin: worst {worst} wakeups for one save");
+    assert!(worst <= 8, "debounce wait spun: {worst} wakeups for one save");
+    assert!(r.stop());
+}

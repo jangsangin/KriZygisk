@@ -81,6 +81,7 @@ mod crash_guard;
 mod settings;
 mod dl;
 mod exclude;
+mod fdpass;
 mod kernel_hiding;
 mod mount;
 mod mountinfo;
@@ -88,6 +89,7 @@ mod pool;
 mod root_impl;
 mod utils;
 mod zn_companion;
+mod zn_targets;
 mod zygiskd;
 
 use crate::constants::ZKSU_VERSION;

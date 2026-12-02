@@ -65,20 +65,98 @@ before=$(ls "$D/prev_boot" | sort | tr '\n' ' ')
 sleep 1; echo "id-4" > "$T/boot_id"; run capture
 ok "clean boot leaves evidence as it was" '[ "$(ls "$D/prev_boot" | sort | tr "\n" " ")" = "$before" ]'
 
-# Status: module results, suspension, kernel hiding.
-printf 'schema=1\nmode=auto\nsusfs=detected\nsusfs_version=v1.5.9\nunmount_owner=kernel\n' > "$T/work/kernel_hiding.status"
-printf "exec_gate\n" > "$T/work/monitor_mode"
-printf 'schema=1\nenabled=1\nboot_id=id-4\nsuspended=crashy\n' > "$T/work/crash_protection.status"
-printf 'schema=1\nreporter=system_server\nmodule=modA|loaded\nmodule=crashy|suspended\n' > "$T/work/modules.status"
-out=$(run status)
-ok "status shows how Zygote is caught" 'grep -q "Zygote caught by: exec_gate" <<<"$out"'
-ok "status shows kernel unmounting" 'grep -q "Unmounting: kernel (SUSFS v1.5.9)" <<<"$out"'
-ok "status shows suspension" 'grep -q "suspended until reboot: crashy" <<<"$out"'
-ok "status lists modules" 'grep -q "  modA: loaded" <<<"$out" && grep -q "  crashy: suspended" <<<"$out"'
-ok "status filters the log" 'grep -q "Welcome to KriZygisk" <<<"$out" && ! grep -q unrelated <<<"$out"'
-printf 'schema=1\nenabled=0\nboot_id=id-4\n' > "$T/work/crash_protection.status"
-out=$(run status)
-ok "status shows protection off" 'grep -q "Crash protection: off" <<<"$out"'
+# Status = the Action screen (KernelSU Next: one monospace text, wraps, scrolls to the end,
+# stderr hidden). The v2.7 output of the same state is kept in fixtures/status_v2.7_baseline.txt.
+st() { out=$(run status) && rc=0 || rc=$?; }
+cw() { local LC_ALL=C.UTF-8 m=0 l; while IFS= read -r l; do [ "${#l}" -gt "$m" ] && m=${#l}; done <<<"$1"; echo "$m"; }   # widest line, in characters
+flat() { tr -s '\n ' '  ' <<<"$1"; }   # the text with the presentation's line breaks undone
+mprop() { printf 'id=zygisksu\nversion=%s\n' "$1" > "$T/mp0/module.prop"; }
+mkdir -p "$T/mp0"; mprop v9.9-test; export KZ_MODULE_PROP="$T/mp0/module.prop"
+rt() { printf 'description=x\nmonitor_status=%s\n' "$1" > "$T/work/module.prop"; shift; for l in "$@"; do echo "$l" >> "$T/work/module.prop"; done; }
+healthy() {
+  rt tracing zygote_64_status=injected daemon_64_status=running zygote_32_status=injected daemon_32_status=running
+  printf 'schema=1\nmode=auto\nsusfs=detected\nsusfs_version=v1.5.9\nunmount_owner=kernel\n' > "$T/work/kernel_hiding.status"
+  printf "exec_gate\n" > "$T/work/monitor_mode"
+  printf 'schema=1\nenabled=1\nboot_id=id-4\n' > "$T/work/crash_protection.status"
+  printf 'schema=1\nreporter=system_server\nmodule=modA|loaded\nmodule=modB|loaded\n' > "$T/work/modules.status"
+  printf 'schema=1\nstate=already_ok\napplied=0\nalready_ok=4\nskipped_absent=0\nerrors=0\n' > "$T/work/safe-resetprop.status"
+}
+healthy; st
+ok "S1 healthy: version and one result in the first two lines" '[ "$(sed -n 1p <<<"$out")" = "KriZygisk v9.9-test" ] && [ "$(sed -n 2p <<<"$out")" = "Result: working" ] && [ "$rc" = 0 ]'
+ok "S1 every fact from its source" 'grep -qx "+ Zygote caught by exec_gate" <<<"$out" && grep -qx "+ Unmounting       kernel (SUSFS v1.5.9)" <<<"$out" && grep -qx "+ Crash protection on" <<<"$out" && grep -qx "+ Zygote 64-bit    injected" <<<"$out" && grep -qx "+ Zygote 32-bit    injected" <<<"$out" && grep -qx "+ Monitor          running" <<<"$out"'
+ok "S1 modules counted, one per line" 'grep -qx "Modules system_server: 2" <<<"$out" && [ "$(grep -c "^+ loaded     mod[AB]$" <<<"$out")" = 2 ]'
+ok "S1 summary and modules before the log, result also last" '[ "$(grep -n "^Modules" <<<"$out" | cut -d: -f1)" -lt "$(grep -n "^Technical log" <<<"$out" | cut -d: -f1)" ] && [ "$(tail -n 1 <<<"$out")" = "Result: working" ]'
+ok "S1 no notes without a problem" '! grep -q "^Notes:" <<<"$out"'
+ok "S1 the log is filtered and separated" 'flat "$out" | grep -q "Welcome to KriZygisk" && ! grep -q unrelated <<<"$out" && [ "$(grep -c "^-----" <<<"$out")" = 3 ]'
+ok "S1 at most 44 characters a line" '[ "$(cw "$out")" -le 44 ]'
+healthy; rt detached zygote_64_status=injected daemon_64_status=running zygote_32_status=injected daemon_32_status=running; printf "ptrace_init_detached\n" > "$T/work/monitor_mode"; st
+ok "D1 init released after boot reads as a running monitor" 'grep -qx "+ Monitor          running, init released" <<<"$out" && [ "$(sed -n 2p <<<"$out")" = "Result: working" ] && [ "$(cw "$out")" -le 44 ]'
+healthy; st
+first="$out"; st
+ok "S2 a second run is identical (nothing accumulates)" '[ "$out" = "$first" ] && [ "$rc" = 0 ]'
+before=$(ls -l --time-style=full-iso "$T/work" "$T/kz" 2>/dev/null | md5sum); st
+ok "S2 status writes nothing" '[ "$(ls -l --time-style=full-iso "$T/work" "$T/kz" 2>/dev/null | md5sum)" = "$before" ]'
+# Modules: none, one, many, a very long id, every state word.
+printf 'schema=1\nreporter=system_server\n' > "$T/work/modules.status"; st
+ok "M0 no modules" 'grep -qx "Modules system_server: 0" <<<"$out" && grep -q "no Zygisk modules loaded" <<<"$out" && [ "$rc" = 0 ]'
+printf 'schema=1\nreporter=system_server\nmodule=solo|loaded\n' > "$T/work/modules.status"; st
+ok "M1 one module" 'grep -qx "Modules system_server: 1" <<<"$out" && grep -qx "+ loaded     solo" <<<"$out"'
+{ printf 'schema=1\nreporter=system_server\n'; i=1; while [ $i -le 14 ]; do echo "module=m$i|loaded"; i=$((i+1)); done; } > "$T/work/modules.status"; st
+ok "M14 many modules, each once" 'grep -qx "Modules system_server: 14" <<<"$out" && [ "$(grep -c "^+ loaded     m[0-9]*$" <<<"$out")" = 14 ]'
+long=very_long_module_identifier_that_keeps_going.with.many.segments-and-more-segments_for_wrapping_tests
+printf 'schema=1\nreporter=system_server\nmodule=%s|dlopen_failed\nmodule=s1|suspended\nmodule=r1|rejected\nmodule=n1|no_entry\nmodule=w1|weird\n' "$long" > "$T/work/modules.status"; st
+ok "M-long long id wraps inside its column" '[ "$(cw "$out")" -le 44 ] && grep -q "^x error      very_long_module" <<<"$out" && [ "$(tr -d "\n " <<<"$out" | grep -c "$long")" = 1 ]'
+ok "M-states error / not loaded / unknown" 'grep -q "^! not loaded s1 (suspended)$" <<<"$out" && grep -q "^! not loaded r1 (rejected)$" <<<"$out" && grep -q "^x error      n1 (no_entry)$" <<<"$out" && grep -qx "? unknown    w1" <<<"$out"'
+ok "M-states a failed module is a warning, not a KriZygisk error" 'grep -qx "Result: working, with warnings" <<<"$out" && [ "$rc" = 0 ] && grep -q "^Notes:" <<<"$out"'
+healthy
+# Missing evidence is unknown, never success.
+rm -f "$T/work/module.prop" "$T/work/monitor_mode"; st
+ok "U1 no monitor/zygote evidence: unknown" 'grep -qx "? Monitor          no data" <<<"$out" && grep -qx "? Zygote           no data" <<<"$out" && grep -qx "? Zygote caught by not determined" <<<"$out" && grep -qx "Result: partly unknown" <<<"$out" && ! grep -q "^+ Monitor" <<<"$out" && [ "$rc" = 0 ]'
+healthy; printf 'schema=1\nsusfs=unknown\nunmount_owner=kernel\n' > "$T/work/kernel_hiding.status"; st
+ok "U2 SUSFS unknown" 'grep -q "^? Unmounting       kernel, SUSFS: unknown" <<<"$out" && grep -qx "Result: partly unknown" <<<"$out"'
+healthy; rm -f "$T/work/kernel_hiding.status"; st
+ok "U3 no unmount status" 'grep -qx "? Unmounting       no data" <<<"$out"'
+healthy; printf 'schema=1\nsusfs=absent\nunmount_owner=krizygisk\n' > "$T/work/kernel_hiding.status"; st
+ok "U4 SUSFS absent, KriZygisk unmounts" 'grep -qx "+ Unmounting       KriZygisk" <<<"$out" && grep -qx "Result: working" <<<"$out"'
+# Crash protection: off, unknown, malformed, suspended.
+healthy; printf 'schema=1\nenabled=0\n' > "$T/work/crash_protection.status"; st
+ok "C1 protection off is a warning" 'grep -qx "! Crash protection off" <<<"$out" && grep -qx "Result: working, with warnings" <<<"$out" && [ "$rc" = 0 ]'
+rm -f "$T/work/crash_protection.status"; st
+ok "C2 protection unknown" 'grep -qx "? Crash protection no data" <<<"$out" && grep -qx "Result: partly unknown" <<<"$out"'
+printf 'schema=1\nenabled=maybe\n' > "$T/work/crash_protection.status"; st
+ok "C3 malformed protection state is an error, exit 1" 'grep -qx "x Crash protection state error" <<<"$out" && grep -qx "Result: error" <<<"$out" && [ "$rc" = 1 ]'
+printf 'schema=1\nenabled=1\nboot_id=id-4\nsuspended=crashy\n' > "$T/work/crash_protection.status"; st
+ok "C4 suspension shown as a warning" 'grep -q "^! Crash protection on; suspended until" <<<"$out" && grep -q "crashy" <<<"$out" && grep -qx "Result: working, with warnings" <<<"$out"'
+# Critical: the monitor stopped, Zygote not injected, a daemon crashed.
+healthy; rt stopped zygote_64_status=unknown daemon_64_status=running monitor_stop_reason=ptrace_failed; st
+ok "E1 monitor stopped: error and exit 1" 'grep -qx "x Monitor          stopped (ptrace_failed)" <<<"$out" && [ "$(sed -n 2p <<<"$out")" = "Result: error" ] && [ "$rc" = 1 ]'
+healthy; rt tracing zygote_64_status=not_injected daemon_64_status=crashed daemon_64_error=SIGSEGV; st
+ok "E2 not injected and a crashed daemon" 'grep -q "^x Zygote 64-bit    not injected, daemon" <<<"$out" && grep -q "SIGSEGV" <<<"$out" && [ "$rc" = 1 ]'
+# The log: partial lines and stderr, empty, very long.
+healthy
+printf '#!/bin/sh\necho "E/zygisk-ptrace64( 7): partial line without newline" >&2\nprintf "I/zygiskd64( 9): cut"\n' > "$T/bin/logcat"; st
+ok "L1 partial stdout and stderr: structure intact, stderr not mixed in" 'grep -q "cut" <<<"$out" && ! grep -q "partial line without newline" <<<"$out" && grep -qx "Result: working" <<<"$out"'
+printf '#!/bin/sh\ni=0; while [ $i -lt 4000 ]; do echo "I/zygiskd64( 1): line $i /data/adb/modules/x/zygisk/arm64-v8a.so {\\"k\\":\\"v\\"} https://example.invalid/a/b/c"; i=$((i+1)); done\n' > "$T/bin/logcat"; st
+ok "L2 a very long log: only its tail, under a marked header" 'grep -q "line 3999 " <<<"$out" && ! grep -q "line 3987 " <<<"$out" && grep -q "line 3988 " <<<"$out" && grep -q "^Technical log (tail" <<<"$out" && [ "$(cw "$out")" -le 44 ]'
+printf '#!/bin/sh\necho "11-30 10:00:00.000 I/zygiskd64( 1): Welcome to KriZygisk"\necho "11-30 10:00:00.000 I/other( 2): unrelated"\n' > "$T/bin/logcat"
+# Safe resetprop: the last boot pass from its status file.
+healthy; st
+ok "P1 resetprop all normal" 'grep -qx "+ OnePlus props    ok 4" <<<"$out" && grep -qx "Result: working" <<<"$out"'
+printf 'schema=1\nstate=partial\napplied=3\nalready_ok=0\nskipped_absent=0\nerrors=1\n' > "$T/work/safe-resetprop.status"; st
+ok "P2 resetprop partial is a warning with counts" 'grep -qx "! OnePlus props    changed 3, errors 1" <<<"$out" && grep -qx "Result: working, with warnings" <<<"$out" && [ "$rc" = 0 ]'
+printf 'schema=1\nstate=unsupported_device\napplied=0\n' > "$T/work/safe-resetprop.status"; st
+ok "P3 not a OnePlus: not applicable, not a warning" 'grep -qx "\- OnePlus props    n/a: not a OnePlus" <<<"$out" && grep -qx "Result: working" <<<"$out"'
+printf 'schema=1\nstate=safe_mode\n' > "$T/work/safe-resetprop.status"; st
+ok "P4 Safe mode skip" 'grep -qx "\- OnePlus props    skipped: Safe mode" <<<"$out"'
+rm -f "$T/work/safe-resetprop.status"; st
+ok "P5 no status yet: unknown" 'grep -qx "? OnePlus props    no data" <<<"$out" && grep -qx "Result: partly unknown" <<<"$out"'
+healthy
+# Russian labels on a Russian system; technical names unchanged; valid UTF-8 within the width.
+st; en="$out"; out=$(KZ_LANG=ru-RU run status) && rc=0 || rc=$?
+ok "R1 Russian labels, same facts" '[ "$(sed -n 2p <<<"$out")" = "Итог: работает" ] && grep -qx "+ Перехват Zygote  exec_gate" <<<"$out" && grep -qx "+ Размонтирование  ядро (SUSFS v1.5.9)" <<<"$out" && grep -qx "+ loaded     modA" <<<"$out"'
+ok "R1 valid UTF-8, at most 44 characters" 'iconv -f UTF-8 -t UTF-8 <<<"$out" >/dev/null && [ "$(cw "$out")" -le 44 ]'
+ok "R2 en/ru carry the same markers" '[ "$(grep -o "^[+!x?] " <<<"$out" | tr -d "\n")" = "$(grep -o "^[+!x?] " <<<"$en" | tr -d "\n")" ]'
+unset KZ_MODULE_PROP
 
 # Export: archive in the download dir, without the exclusion list.
 printf 'exclude_apps=com.secret.app,com.other\nanonymous_memory=1\n' > "$T/work/config.prop"
@@ -94,7 +172,7 @@ ok "no dmesg file when the kernel log has no KriZygisk lines" '[ ! -e "$T"/x/rep
 # A log buffer that turned over since boot: say so, and use the kernel-log mirror when present.
 printf '#!/bin/sh\nexit 0\n' > "$T/bin/logcat"
 printf '[ 5.1] krizygisk: daemon v2.7 started, root KernelSU, denylist_mode 2\n[ 5.2] other: noise\n' > "$T/dmesg_out"
-out=$(run status)
+st
 ok "status explains an empty log" 'grep -q "no KriZygisk lines left in the log buffer" <<<"$out"'
 ok "status shows kernel-log key events only" 'grep -q "krizygisk: daemon v2.7 started" <<<"$out" && ! grep -q "other: noise" <<<"$out"'
 rm -rf "$T/x"; arc=$(run export); mkdir -p "$T/x" && tar -xzf "$arc" -C "$T/x"
@@ -115,8 +193,8 @@ ok "guard status says safe" 'grep -qx "state=safe" "$T/work/boot_guard.status" &
 ok "card says safe mode and names Monitor" 'grep -q "^description=\[🟠 KriZygisk · 🛰️ Monitor ⏸ · 🛟 Safe mode: 2 boots did not complete\]$" "$T/mp/module.prop" && grep -qx "version=v2.7" "$T/mp/module.prop"'
 ok "runtime status says stopped" 'grep -qx monitor_status=stopped "$T/work/module.prop" && grep -qx zygote_64_status=not_injected "$T/work/module.prop" && grep -qx daemon_64_status=stopped "$T/work/module.prop"'
 ok "failed boots kept as evidence" 'grep -qx "completed=0" "$D/prev_boot/summary.txt"'
-out=$(run status)
-ok "status explains safe mode" 'grep -q "SAFE MODE: Zygisk is off because 2 boots in a row did not complete" <<<"$out"'
+st
+ok "status explains safe mode, as an error" 'flat "$out" | grep -q "Safe mode: Zygisk is off after 2 boots in a row did not complete" && grep -qx "Result: error" <<<"$out" && [ "$rc" = 1 ]'
 run boot-completed
 ok "safe mode is sticky across a completed boot" '[ "$(boot b4)" = safe ]'
 run boot-completed

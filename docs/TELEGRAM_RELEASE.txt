@@ -1,18 +1,18 @@
-# KriZygisk release post for the Zygisk topic of the ASB group (sent only on the owner's command).
+# KriZygisk post for the Zygisk topic of the ASB group (sent only on the owner's command).
 # Format: "@title ...", "## <emoji> Section", "- bullet", "@footer ...". Lines starting with # are skipped.
 # Keep it short: Telegram allows 1024 visible characters in a caption; bullets are dropped from the
 # end of the longest section if the post is too long (title, footer and links are always kept).
-@title 🧬 KriZygisk — новый релиз!
-## 🛟 Защита от бутлупа
-- Две незавершённые загрузки подряд — и следующая идёт без Zygisk, модуль не отключается целиком
-- В WebUI видно «Безопасный режим» и кнопка «Попробовать снова»
-## 🍃 Легче в памяти
-- Освободившаяся память возвращается системе, когда демон и монитор простаивают
-- В простое один рабочий поток вместо двух, у служебных потоков стек в 8 раз меньше
-- В WebUI видно, сколько памяти занимает KriZygisk: монитор, демон, компаньоны
+@title 🧬 KriZygisk — новая версия!
+## 🛟 Надёжность
+- Защита от бутлупа: после двух незавершённых загрузок следующая идёт без Zygisk, в WebUI «Безопасный режим»
+- Android 16 QPR2 / 17: верная раскладка аргументов Zygote; ядра с 16 KB страницами
+- Без утечек дескрипторов; native/init-цели ZN честно помечены как неподдерживаемые
+## 🍃 Легче
+- Меньше установка; в простое память возвращается системе
+- Сохранение настроек будит демон 3–4 раза вместо ~1900
 ## 🎛 WebUI
-- Главная страница короче и упорядочена: состояние, модули, устройство
-- Технические детали свёрнуты, их состояние видно без раскрытия
+- «Устройство», «Диагностика» и «Модули» раскрываются по нажатию; логи в dmesg — в диагностике
+- Цвета и иконка в тон обложке, меню языка в шапке
 ## 🔑 Любой root-менеджер
-- KernelSU и все форки (Next, SukiSU Ultra, ReSukiSU, YukiSU…), APatch/FolkPatch, Magisk/Kitsune
+- KernelSU и форки, APatch/FolkPatch, Magisk/Kitsune
 @footer ⚠️ Только один Zygisk: перед установкой KriZygisk удалите другие Zygisk-провайдеры (Zygisk Next, ReZygisk, BreZygisk, YukiZygisk и др.) и перезагрузитесь.

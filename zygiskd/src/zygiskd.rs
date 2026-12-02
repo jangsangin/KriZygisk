@@ -14,7 +14,7 @@ use crate::config_watch::{self, WatchStatus};
 use crate::{cache_guard, crash_guard, exclude, kernel_hiding, settings};
 use crate::mount::{MountNamespace, MountNamespaceManager};
 use crate::utils::{self, UnixStreamExt};
-use crate::{lp_select, pool, root_impl};
+use crate::{lp_select, pool, root_impl, zn_targets};
 use anyhow::{Context as AnyhowContext, Result, bail};
 use log::{debug, error, info, trace, warn};
 use passfd::FdPassingExt;
@@ -661,20 +661,20 @@ fn send_startup_info(modules: &[Module]) -> Result<()> {
                     let disabled = entry.path().join("disable");
                     let remove = entry.path().join("remove");
                     if zn_file.exists() && !disabled.exists() && !remove.exists() {
-                        let mut targets = Vec::new();
                         let mut has_companion = false;
-                        if let Ok(content) = fs::read_to_string(&zn_file) {
-                            for line in content.lines() {
-                                let parts: Vec<&str> = line.split_whitespace().collect();
-                                if parts.len() >= 2 {
-                                    targets.push(parts[0].to_string());
-                                    if parts.iter().any(|&p| p == "companion") {
-                                        has_companion = true;
-                                    }
-                                }
+                        let content = fs::read_to_string(&zn_file).unwrap_or_default();
+                        for line in content.lines() {
+                            let parts: Vec<&str> = line.split_whitespace().collect();
+                            if parts.len() >= 2 && parts.iter().any(|&p| p == "companion") {
+                                has_companion = true;
                             }
                         }
-                        let target = if targets.is_empty() { "unknown".to_string() } else { targets.join(", ") };
+                        // Native/init targets are never requested a plan; say so instead of
+                        // listing them as if they would load (zn_targets.rs).
+                        let (target, unsupported) = zn_targets::describe(&content);
+                        for t in &unsupported {
+                            warn!("ZN module {}: target `{}` is unsupported (KriZygisk injects only Zygote and hyos_spawner)", name, t);
+                        }
                         module_entries.push(settings::module_json(&name, "next", &target, has_companion));
                     }
                 }

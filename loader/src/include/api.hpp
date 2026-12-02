@@ -230,6 +230,8 @@ struct Api {
     int connectCompanion();
 
     // Get the file descriptor of the root folder of the current module.
+    // Every call returns a NEW descriptor (O_CLOEXEC) that the module owns: close it when done.
+    // On the specialize path (USAP / app-zygote launches) the loader closes nothing for you.
     //
     // This API only works in the pre[XXX]Specialize methods.
     // Accessing the directory returned is only possible in the pre[XXX]Specialize methods

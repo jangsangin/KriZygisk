@@ -116,8 +116,54 @@ bool ZygiskModule::valid() const {
 /* Zygisksu changed: Use own zygiskd */
 int ZygiskModule::connectCompanion() const { return zygiskd::ConnectCompanion(id); }
 
-/* Zygisksu changed: Use own zygiskd */
-int ZygiskModule::getModuleDir() const { return zygiskd::GetModuleDir(id); }
+#ifdef ZYGISK_DEBUG
+// FD attribution, debug builds only (release builds compile none of it): every module-dir
+// descriptor handed to a module is recorded with the module, the phase and the directory's
+// identity, and run_modules_post() reports which of them the module still holds. The module
+// owns these descriptors (a new one per call); this only says who kept one.
+namespace {
+struct HandedDir {
+    int fd;
+    int module;
+    uint64_t dev;
+    uint64_t ino;
+};
+HandedDir g_handed_dirs[16];
+size_t g_handed_count = 0;
+}  // namespace
+
+static void report_module_dir_fds(const char *process) {
+    for (size_t i = 0; i < g_handed_count; ++i) {
+        const HandedDir &h = g_handed_dirs[i];
+        struct stat st {};
+        const bool held = fstat(h.fd, &st) == 0 && static_cast<uint64_t>(st.st_dev) == h.dev &&
+                          static_cast<uint64_t>(st.st_ino) == h.ino;
+        LOGD("fd-trace [%s]: module %d %s module-dir fd %d after post-specialize", process ? process : "?",
+             h.module, held ? "STILL HOLDS" : "closed", h.fd);
+    }
+    g_handed_count = 0;
+}
+#endif
+
+/* Zygisksu changed: Use own zygiskd. Each call opens a new descriptor (O_CLOEXEC) that the
+ * calling module owns and must close; the loader keeps no reference to it. */
+int ZygiskModule::getModuleDir() const {
+    const int fd = zygiskd::GetModuleDir(id);
+#ifdef ZYGISK_DEBUG
+    if (fd >= 0) {
+        struct stat st {};
+        const int fdflags = fcntl(fd, F_GETFD);
+        LOGD("fd-trace: module %d getModuleDir -> fd %d (cloexec=%d, %s)", id, fd,
+             fdflags >= 0 && (fdflags & FD_CLOEXEC) ? 1 : 0,
+             g_ctx && (g_ctx->flags & POST_SPECIALIZE) ? "post" : "pre");
+        if (fstat(fd, &st) == 0 && g_handed_count < sizeof(g_handed_dirs) / sizeof(g_handed_dirs[0])) {
+            g_handed_dirs[g_handed_count++] = {fd, id, static_cast<uint64_t>(st.st_dev),
+                                               static_cast<uint64_t>(st.st_ino)};
+        }
+    }
+#endif
+    return fd;
+}
 
 void ZygiskModule::setOption(zygisk::Option opt) {
     if (g_ctx == nullptr) return;
@@ -488,6 +534,9 @@ void ZygiskContext::run_modules_post() {
             m.postServerSpecialize(args.server);
         }
     }
+#ifdef ZYGISK_DEBUG
+    report_module_dir_fds(process);
+#endif
 
     // Only modules that fell back to the system linker ended up in solist and
     // bumped g_module_load_counter; custom-linker modules leave no such trace,

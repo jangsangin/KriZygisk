@@ -89,6 +89,9 @@ jobs:
       # ====================================================================
       # 3. PREPARE AND UPLOAD ARTIFACTS
       # ====================================================================
+      - name: Check 16 KB page readiness of the release ELF files
+        run: python3 module/test/elf_pages/check.py module/build/outputs/release/*.zip
+
       - name: Prepare build artifacts
         if: success()
         id: prepare_artifacts

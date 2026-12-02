@@ -718,5 +718,17 @@
  "we_read": {
   "en": "event read failed",
   "ko": "이벤트 읽기 실패"
+ },
+ "detached": {
+  "en": "Init released",
+  "ko": "init 해제됨"
+ },
+ "detach_init": {
+  "en": "Release init after boot",
+  "ko": "부팅 후 init 해제"
+ },
+ "detach_init_hint": {
+  "en": "Without the exec gate: stop tracing init (PID 1) after boot, watch Zygote and trace init again if it restarts. From the next boot",
+  "ko": "exec 게이트가 없을 때: 부팅 후 init(PID 1) 추적을 멈추고 Zygote를 감시하다가, Zygote가 재시작하면 init을 다시 추적합니다. 다음 부팅부터 적용"
  }
 }
